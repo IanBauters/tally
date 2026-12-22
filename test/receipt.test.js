@@ -37,6 +37,16 @@ test('one unreadable price is calculated from the total and marked', () => {
   const l = R.suggest(p, () => null, () => true).find(x => x.descr.startsWith('OUDE KAAS'));
   assert.deepEqual([l.cents, l.doubt], [325, true]);
 });
+test('several readings: the one that adds up wins, and gaps are filled from the others', () => {
+  const broken = page([[['jn', 310], ['or', 360], ['tri', 420]], two('MAALTIJDCHEQ', '15,20')]);
+  const wrong = A.map(i => (i.t === '1,75' ? { ...i, t: '1,15' } : i));
+  const other = A.map(i => (i.t === '3,25' ? { ...i, t: '8,25' } : i.t.includes('/2026') ? { ...i, t: 'x' } : i));
+  const a = R.choose([{ name: 'a', items: broken }, { name: 'b', items: A }], NOW);
+  assert.deepEqual([a.shop, a.date, a.total, a.lines.length], ['Jumbo', '2026-12-01', 1520, 5]);
+  const b = R.choose([{ name: 'a', items: broken }, { name: 'b', items: other }, { name: 'c', items: wrong }], NOW);
+  assert.deepEqual([b.date, b.total, b.lines.reduce((s, l) => s + l.cents, 0)], ['2026-12-01', 1520, 1520]);
+  assert.equal(R.choose([{ name: 'a', items: broken }], NOW).lines.length, 0);
+});
 test('strange input does not stop the reader', () => {
   for (const x of [[], [{ t: '', x: 0, y: 0, w: 1, h: 1 }], [{ t: '1,00', x: 0, y: 0, w: 9, h: 9 }], page([two('TOTAAL', '5,00')])]) assert.ok(Array.isArray(R.parse(x, NOW).lines));
 });

@@ -61,25 +61,25 @@ final class Model: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegat
     // MARK: from picture to NAS
     func add(_ files: [URL], deleteAfter: Bool = false) {
         reading = true
-        say(L("Reading the receipts…", "De bonnen worden gelezen…"))
+        say(L("Reading the receipts… The first time takes about a minute.", "De bonnen worden gelezen… De eerste keer duurt dat ongeveer een minuut."))
         let queue = queue
         Task {
             let result: Result<Int, Error> = await Task.detached(priority: .userInitiated) {
-                Result {
+                do {
                     var n = 0
                     for f in files {
                         let mine = f.startAccessingSecurityScopedResource()
                         defer { if mine { f.stopAccessingSecurityScopedResource() } }
                         for image in Reader.images(at: f) {
-                            for r in try Reader.receipts(in: image) {
+                            for r in try await Reader.receipts(in: image) {
                                 try JSONEncoder().encode(r).write(to: queue.appendingPathComponent("\(UUID().uuidString.lowercased()).json"), options: .atomic)
                                 n += 1
                             }
                         }
                         if deleteAfter { try? FileManager.default.removeItem(at: f) }
                     }
-                    return n
-                }
+                    return .success(n)
+                } catch { return .failure(error) }
             }.value
             reading = false
             count()
@@ -120,9 +120,9 @@ final class Model: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegat
             do {
                 let (_, answer) = try await URLSession.shared.data(for: r)
                 switch (answer as? HTTPURLResponse)?.statusCode ?? 0 {
-                case 200: try? FileManager.default.removeItem(at: file); if first == nil { first = id }
+                case 200: try? FileManager.default.removeItem(at: file); if first == nil { first = id }; if failed { say("") }
                 case 401: say(L("Sign in to Tally below. The receipts wait on this Mac.", "Meld je hieronder aan bij Tally. De bonnen wachten op deze Mac."), problem: true); return
-                case 404: say(L("Tally on the NAS is too old. Install version 1.1.0 or later. The receipts wait on this Mac.", "Tally op de NAS is te oud. Installeer versie 1.1.0 of nieuwer. De bonnen wachten op deze Mac."), problem: true); return
+                case 404: say(L("Tally on the NAS is too old. Install version 1.1.1 or later. The receipts wait on this Mac.", "Tally op de NAS is te oud. Installeer versie 1.1.1 of nieuwer. De bonnen wachten op deze Mac."), problem: true); return
                 case let s: say(L("Tally refused a receipt (code \(s)).", "Tally weigerde een bon (code \(s))."), problem: true); return
                 }
             } catch {

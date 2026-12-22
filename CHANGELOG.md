@@ -1,5 +1,14 @@
 # Release notes
 
+## 1.1.1 (22 December 2026)
+
+- Tally Scan 1.0.1 reads each receipt in different ways. macOS 27 has a fault in its text recognition that gave incorrect results.
+- Tally uses the reading that agrees with the total on the receipt. If one price is wrong, Tally takes it from a different reading.
+- Pale scans become darker before the recognition.
+- Meal vouchers are not a product.
+- The page to check a receipt shows the recognised text.
+- Tally Scan removes the message about the connection when the receipts are sent.
+
 ## 1.1.0 (22 December 2026)
 
 - Scanned receipts. Tally reads the shop, the date, the products, the discounts and the total.

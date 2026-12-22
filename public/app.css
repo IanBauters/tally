@@ -106,3 +106,4 @@ th, td { padding: 10px 8px; border-bottom: 1px solid var(--rule); font-weight: 4
 @media (min-width: 900px) { .review { display: grid; grid-template-columns: minmax(300px, 5fr) 8fr; gap: 28px; align-items: start; } .paper { position: sticky; top: 12px; } .paper summary { display: none; } .paper .pic { max-height: calc(100vh - 110px); }
   .item { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 92px 44px; } .item .d { order: 1; } .item select { order: 2; grid-column: auto; } .item .v { order: 3; } .item .icon { order: 4; grid-column: auto; grid-row: auto; } }
 #sum { margin-bottom: 8px; }
+.raw summary { cursor: pointer; list-style: none; } .raw pre { overflow-x: auto; font-size: 14px; background: var(--sheet); padding: 12px; }

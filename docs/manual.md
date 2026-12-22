@@ -1,6 +1,6 @@
 # Tally manual
 
-Version 1.1.0, 22 December 2026. This manual uses Simplified Technical English (ASD-STE100).
+Version 1.1.1, 22 December 2026. This manual uses Simplified Technical English (ASD-STE100).
 
 ## 1. General
 
@@ -136,13 +136,13 @@ Tally Scan is an app for the Mac. It scans receipts, reads the text and sends th
 ### 4.1 Before you start
 
 - Make sure that the Mac has macOS 14 or later.
-- Make sure that Tally on the NAS has version 1.1.0 or later. The version is at the bottom of Settings.
+- Make sure that Tally on the NAS has version 1.1.1 or later. The version is at the bottom of Settings.
 - Make sure that the scanner operates in the Apple app Image Capture.
 
 ### 4.2 Install Tally Scan
 
 1. Sign in to GitHub. Open `IanBauters/tally`, then Actions, then Build Tally Scan for Mac. Open the newest run with a green mark on `main`.
-2. Below Artifacts, click `tally-scan`. Extract the file if the browser does not do this. Then open `Tally-Scan-1.0.0.pkg` in the folder `mac/out`. macOS shows a message and stops the installation, because the app is not notarised by Apple.
+2. Below Artifacts, click `tally-scan`. Extract the file if the browser does not do this. Then open `Tally-Scan-1.0.1.pkg` in the folder `mac/out`. macOS shows a message and stops the installation, because the app is not notarised by Apple.
 3. Open System Settings, then Privacy & Security.
 4. Scroll down to Security, then click Open Anyway.
 5. Type the name and the password of an administrator.
@@ -157,7 +157,7 @@ Tally Scan is an app for the Mac. It scans receipts, reads the text and sends th
 1. Put one or more receipts on the glass, with the text side down.
 2. Put the receipts next to each other, not above each other. Keep a space of 1 cm or more between them.
 3. Click Scan.
-4. Wait until the page to check the receipt shows.
+4. Wait until the page to check the receipt shows. The first receipt after you open the app can take one minute or more.
 
 You can also use a picture or a PDF. Click Open Images, or drag the file to the window.
 
@@ -176,6 +176,8 @@ If there is no connection to the NAS, the receipts wait on the Mac. The app send
 A discount has a negative amount. It gets the category of its product.
 
 Tally remembers the category of each product. The next time, it selects this category for the same product.
+
+If Tally did not read a receipt correctly, tap Recognised text at the bottom of the page. This shows the result of each way of reading.
 
 You can also check a receipt on the phone. Open Purchases, then tap the receipt.
 

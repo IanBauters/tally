@@ -3,7 +3,7 @@
 // Input: [{ t: text, x, y, w, h }] in pixels of the receipt image, y downwards.
 const C = require('./calc');
 
-const SHOPS = [['Jumbo', /\bjumbo\b/], ['Albert Heijn', /albert\s*heijn|\bah\.be\b/], ['Colruyt', /colruyt/], ['Bio-Planet', /bio-?\s?planet/], ['OKay', /\bokay\b/], ['Spar', /\bspar\b/],
+const SHOPS = [['Jumbo', /\bjumbo\b/], ['Albert Heijn', /albert\s*hei\s?j\s?n|\bah\.be\b/], ['Colruyt', /colruyt/], ['Bio-Planet', /bio-?\s?planet/], ['OKay', /\bokay\b/], ['Spar', /\bspar\b/],
   ['Delhaize', /delhaize/], ['Lidl', /\blidl\b/], ['ALDI', /\baldi\b/], ['Carrefour', /carrefour/], ['Intermarché', /intermarch/], ['Cru', /\bcru\b/], ['Kruidvat', /kruidvat/], ['Action', /\baction\b/],
   ['Tom&Co', /tom\s?&\s?co/], ['Maxi Zoo', /maxi\s?zoo/], ['AVEVE', /aveve/], ['Horta', /\bhorta\b/], ['Zooplus', /zooplus/], ['Hubo', /\bhubo\b/], ['Brico', /\bbrico\b/], ['Gamma', /\bgamma\b/], ['IKEA', /\bikea\b/],
   ['HEMA', /\bhema\b/], ['Decathlon', /decathlon/], ['Di', /\bdi\.be\b/], ['Medi-Market', /medi-?\s?market/], ['Dreamland', /dreamland/], ['Zeeman', /zeeman/]];
@@ -91,7 +91,8 @@ function amount(s) {
 }
 function findDate(lines, today) {
   const found = [];
-  for (const l of lines) {
+  for (const raw of lines) {
+    const l = raw.replace(/(?<=[\d/])[Oo]|[Oo](?=[\d/])/g, '0');
     if (/exp|verval|geldig|t\.?e\.?m|valid/i.test(l) && !/datum\s+\d.*\d\d:\d\d/i.test(l)) continue;
     for (const m of l.matchAll(/(?<!\d)(\d{1,2})\s?[-/.]\s?(\d{1,2})\s?[-/.]\s?(20\d{2}|\d{2})(?!\d)/g)) {
       const d = `${m[3].length === 2 ? '20' + m[3] : m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
@@ -111,7 +112,7 @@ const same = (a, b) => { // length of the longest piece of text that both names 
 const SKIP = /prijs\s*(per|\/)|per\s?kg|voordeel|waarvan|bonuskaart|klantenkaart|extra.?kaart|zegels|\bpunten\b|omschrijving|^\W*$/i;
 const TOTAL = /^\W*(te\s*betalen|totaal|total|tota[a-z]{0,2})\b(?!\s*(korting|voordeel|btw|excl))/i;
 const SUB = /sub\s*-?t[o0]ta/i;
-const PAID = /^\W*(betaald|bancontact|visa|mastercard|maestro|pinnen|cash|contant|maaltijd|wisselgeld|payconiq)\b/i;
+const PAID = /^\W*(betaald|bancontact|visa|mastercard|maestro|pinnen|cash|contant|maaltijd\w*|edenred|sodexo|pluxee|monizze|wisselgeld|payconiq)\b/i;
 const OFF = /^\W*(bonus|korting|actie|promo|afwijkende\W*prijs|prijsverlaging|reductie|coupon|bon\b|waardebon|gratis|\d+\s?\+\s?\d+|-\s?\d+\s?%|xtra)/i;
 const DEPOSIT = /statiegeld|leeggoed|leeg\s?goed|waarborg|emballage|vidange/i;
 
@@ -119,7 +120,7 @@ function parse(items, today = C.today()) {
   const text = rows(items), all = flat(text.join('\n'));
   // The shop with the first mention; otherwise the first line with a real word in it.
   const hit = SHOPS.map(([n, re]) => [n, all.search(re)]).filter(s => s[1] >= 0).sort((a, b) => a[1] - b[1])[0];
-  const shop = hit ? hit[0] : (text.find(l => /[a-z]{3}/i.test(l) && !/^\W*(kassa|ticket|welkom|tel)/i.test(l)) || '').slice(0, 60);
+  const shop = hit ? hit[0] : (text.slice(0, 8).find(l => /[a-z]{4}/i.test(l) && !/^\W*(kassa|ticket|welkom|tel)/i.test(l)) || '').slice(0, 60);
 
   const head = text.findIndex(l => /omschrijving|artikel.*(prijs|bedrag)|bedrag\s*(in)?\s*(€|eur|e\b)/i.test(l));
   const counted = head >= 0 && /aantal/i.test(text[head]);
@@ -128,7 +129,7 @@ function parse(items, today = C.today()) {
     const a = amount(l);
     if (SUB.test(l)) { name = null; continue; }
     if (TOTAL.test(l) && (a || products.length)) { if (a) { total = a.cents; break; } continue; }
-    if (PAID.test(l) && products.length) break;
+    if (PAID.test(l)) { if (products.length) break; continue; }
     if (SKIP.test(l)) continue;
     if (!a) {
       if (/[a-z]{3}/i.test(l) && (head >= 0 || products.length)) { name = { descr: l.replace(/^[\W\d]+(?=[a-z])/i, '').trim(), at: products.length }; missing.push(name); }
@@ -175,7 +176,42 @@ function parse(items, today = C.today()) {
   // One product without a readable price: it must be the difference with the total.
   const sum = lines.reduce((s, l) => s + l.cents, 0), gap = total === null ? 0 : total - sum;
   if (gap > 0 && missing.length === 1) lines.splice(lines.findIndex(l => products.indexOf(l) >= missing[0].at) >>> 0, 0, { descr: missing[0].descr.slice(0, 120), cents: gap, ...guess(missing[0].descr), doubt: true });
-  return { shop, date: findDate(text, today), total, text, lines };
+  return { shop, known: !!hit, date: findDate(text, today), total, text, lines };
+}
+
+// Combines several readings of the same receipt: [{ name, items }].
+function choose(readings, today = C.today()) {
+  const all = readings.map(r => ({ name: r.name, ...parse(r.items, today) }));
+  const sum = p => p.lines.reduce((a, l) => a + l.cents, 0);
+  const fits = p => p.lines.length > 0 && p.total !== null && sum(p) === p.total;
+  const doubt = p => p.lines.filter(l => l.doubt).length;
+  // The total that most readings agree on. A reading that adds up counts more.
+  const votes = new Map();
+  for (const p of all) if (p.total !== null) votes.set(p.total, (votes.get(p.total) || 0) + 1 + (fits(p) ? 2 : 0));
+  const total = [...votes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  const best = [...all].sort((a, b) => (sum(b) === total) - (sum(a) === total) || b.lines.length - a.lines.length || doubt(a) - doubt(b))[0];
+  if (!best) return { shop: '', date: null, total: null, text: [], lines: [], readings: [] };
+  const out = { ...best, total, lines: [...best.lines] };
+  // One price or one product wrong: take it from another reading if that explains the difference exactly.
+  const gap = total === null ? 0 : total - sum(best);
+  if (gap) repair: for (const p of all) if (p !== best) for (const l of p.lines) {
+    const k = productKey(l.descr), i = out.lines.findIndex(o => productKey(o.descr) === k || same(productKey(o.descr), k) >= Math.max(4, k.length * 0.6));
+    if (i >= 0 && l.cents - out.lines[i].cents === gap) {
+      const old = out.lines[i], fixed = { ...old, cents: l.cents, doubt: true };
+      out.lines = out.lines.map(o => (o === old ? fixed : o.of === old ? { ...o, of: fixed } : o)); break repair;
+    }
+    if (i < 0 && l.cents === gap) { out.lines.push({ ...l, of: undefined, doubt: true }); break repair; }
+  }
+  // More products are missing: add all products that only other readings have, if together they explain the difference.
+  if (gap && out.lines.reduce((a, l) => a + l.cents, 0) !== total) for (const p of all) {
+    const extra = p.lines.filter(l => !best.lines.some(o => same(productKey(o.descr), productKey(l.descr)) >= Math.max(4, productKey(l.descr).length * 0.6)));
+    if (extra.length && extra.reduce((a, l) => a + l.cents, 0) === gap) { out.lines.push(...extra.map(l => ({ ...l, of: undefined, doubt: true }))); break; }
+  }
+  const most = list => { const n = new Map(); for (const v of list) if (v) n.set(v, (n.get(v) || 0) + 1); return [...n].sort((a, b) => b[1] - a[1])[0]?.[0]; };
+  out.shop = most(all.filter(p => p.known).map(p => p.shop)) || best.shop;
+  out.date = most(all.map(p => p.date)) || null;
+  out.readings = all.map(p => ({ name: p.name, text: p.text, lines: p.lines.length, sum: sum(p), total: p.total }));
+  return out;
 }
 
 // Adds the categories: first what the household chose before, then the guess. A discount follows its product.
@@ -190,4 +226,4 @@ function suggest(parsed, remembered, exists) {
   };
   return parsed.lines.map(l => ({ descr: l.descr, cents: l.cents, ...cat(l) }));
 }
-module.exports = { parse, suggest, rows, guess, productKey };
+module.exports = { parse, choose, suggest, rows, guess, productKey };

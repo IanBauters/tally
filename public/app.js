@@ -183,7 +183,7 @@ const pages = {
       <button type="button" class="link" data-a="additem">${icon('add')}${t('Add another product')}</button>
       <p class="err" role="alert"></p>
       <div class="savebar"><p id="sum" class="small">${sumText()}</p><button class="btn">${t('Save')}</button></div>
-      ${r.purchase ? `<button type="button" class="btn warn" data-a="delscanned">${t('Delete purchase')}</button>` : `<button type="button" class="btn warn" data-a="dropscan">${t('Discard receipt')}</button>`}</form></div>`;
+      ${r.purchase ? `<button type="button" class="btn warn" data-a="delscanned">${t('Delete purchase')}</button>` : `<button type="button" class="btn warn" data-a="dropscan">${t('Discard receipt')}</button>`}${r.readings ? `<details class="raw"><summary class="link">${t('Recognised text')}</summary><pre>${esc(r.readings.map(x => `== ${x.name}: ${x.lines}, ${signed(x.sum)} / ${x.total === null ? '?' : signed(x.total)}\n${x.text.join('\n')}`).join('\n\n'))}</pre></details>` : ''}</form></div>`;
   },
 
   async months() {

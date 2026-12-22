@@ -8,10 +8,16 @@ enum Main {
         // tallyscan --read <image>: prints what is read, for the automatic check.
         let a = CommandLine.arguments
         if a.count == 3, a[1] == "--read" {
-            do {
-                let found = try Reader.images(at: URL(fileURLWithPath: a[2])).flatMap { try Reader.receipts(in: $0) }
-                print(String(data: try JSONEncoder().encode(found.map(\.text)), encoding: .utf8)!)
-            } catch { print(error); exit(1) }
+            let done = DispatchSemaphore(value: 0)
+            Task.detached {
+                do {
+                    var found: [Receipt] = []
+                    for i in Reader.images(at: URL(fileURLWithPath: a[2])) { found += try await Reader.receipts(in: i) }
+                    print(String(data: try JSONEncoder().encode(found.map(\.readings)), encoding: .utf8)!)
+                } catch { print(error); exit(1) }
+                done.signal()
+            }
+            done.wait()
             return
         }
         TallyScanApp.main()

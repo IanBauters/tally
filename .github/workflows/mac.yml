@@ -27,7 +27,8 @@ jobs:
           APP="mac/out/root/Applications/Tally Scan.app/Contents/MacOS/TallyScan"
           file "$APP"
           "$APP" --read mac/test/sample.jpg > read.json
-          node mac/test/check.js read.json
+          time "$APP" --read mac/test/pale.jpg > pale.json
+          node mac/test/check.js read.json pale.json
       - name: Install, open and send a receipt to a test server
         run: |
           sudo installer -pkg mac/out/Tally-Scan-*.pkg -target /
@@ -36,7 +37,7 @@ jobs:
           export TALLY_SESSION=$(awk '$6 == "tally" { print $7 }' jar)
           defaults write be.ianbauters.tallyscan address http://127.0.0.1:8099
           open --env TALLY_SESSION="$TALLY_SESSION" -a "/Applications/Tally Scan.app" mac/test/sample.jpg
-          for i in $(seq 40); do n=$(curl -s -b jar http://127.0.0.1:8099/api/scans | node -pe 'JSON.parse(require("fs").readFileSync(0)).length'); [ "$n" = 2 ] && break; sleep 1; done
+          for i in $(seq 240); do n=$(curl -s -b jar http://127.0.0.1:8099/api/scans | node -pe 'JSON.parse(require("fs").readFileSync(0)).length'); [ "$n" = 2 ] && break; sleep 1; done
           sleep 5; mkdir -p shots; screencapture -x shots/app.png || true
           pgrep -lf TallyScan
           [ "$n" = 2 ] || { echo "Received: $n"; exit 1; }

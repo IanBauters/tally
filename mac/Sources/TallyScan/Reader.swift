@@ -5,44 +5,126 @@ import Vision
 
 /// A piece of recognised text with its position in pixels, y downwards.
 struct Piece: Codable { var t: String; var x, y, w, h: Double }
-struct Receipt: Codable { var image: Data; var text: [Piece] }
+struct Reading: Codable { var name: String; var items: [Piece] }
+struct Receipt: Codable { var image: Data; var text: [Piece]; var readings: [Reading] }
 
 /// Finds the receipts in a scan, puts each one straight and reads its text with Apple's text recognition.
 enum Reader {
     struct Found { var piece: Piece; var angle: Double }
 
-    static func receipts(in image: CGImage) throws -> [Receipt] {
-        let all = try recognise(image)
+    /// The ways to read. macOS 27 returns fragments or nothing with some of them on some Macs, and which ones differs.
+    /// So every receipt is read in all ways; Tally on the NAS takes the reading that agrees with the total on the receipt.
+    enum Way: String, CaseIterable { case modern, document, second, classic, fast, fastSmall, fastLarge }
+
+    static func receipts(in original: CGImage, ways: [Way] = Way.allCases) async throws -> [Receipt] {
+        let image = clear(original)
+        // The fast way is enough to find where the receipts are.
+        var all = (try? await recognise(image, scale: 1, way: .fast)) ?? []
+        if all.count < 10 { all = (try? await recognise(image, scale: 1, way: .modern)) ?? all }
         var out: [Receipt] = []
+        let full = CGRect(x: 0, y: 0, width: image.width, height: image.height)
         for group in columns(all, width: Double(image.width)) {
             var box = group.reduce(CGRect.null) { $0.union(CGRect(x: $1.piece.x, y: $1.piece.y, width: $1.piece.w, height: $1.piece.h)) }
-            box = box.insetBy(dx: -45, dy: -45).intersection(CGRect(x: 0, y: 0, width: image.width, height: image.height)).integral
+            box = box.insetBy(dx: -50, dy: -120).intersection(full).integral
             guard let cut = image.cropping(to: box) else { continue }
             // Quarter turns come from the recognition; it does not report small angles, so those are measured.
             let quarter = (slope(group) / (.pi / 2)).rounded() * .pi / 2
             let upright = turned(cut, by: quarter)
             let straight = turned(upright, by: tilt(upright))
-            let text = try recognise(straight).map(\.piece)
-            guard let jpeg = jpeg(straight) else { continue }
-            out.append(Receipt(image: jpeg, text: text))
+            var readings: [Reading] = []
+            for way in ways {
+                if way == .classic, readings.contains(where: { $0.name == Way.modern.rawValue }) { continue } // the same model
+                let size = (straight.width < 1500 ? 1.6 : 1) * (way == .fastSmall ? 0.65 : way == .fastLarge ? 1.4 : 1)
+                guard let found = try? await recognise(straight, scale: size, way: way), !found.isEmpty else { continue }
+                readings.append(Reading(name: way.rawValue, items: found.map(\.piece)))
+            }
+            guard let first = readings.max(by: { $0.items.count < $1.items.count }), let jpeg = jpeg(straight) else { continue }
+            out.append(Receipt(image: jpeg, text: first.items, readings: readings))
         }
         return out
     }
 
-    static func recognise(_ image: CGImage) throws -> [Found] {
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        request.usesLanguageCorrection = false // receipts have abbreviations, not sentences
-        let can = try request.supportedRecognitionLanguages()
-        let want = ["nl-NL", "en-US", "fr-FR"].filter(can.contains)
-        if !want.isEmpty { request.recognitionLanguages = want }
-        try VNImageRequestHandler(cgImage: image).perform([request])
+    /// Thermal paper is often pale. Makes the paper white and the print black, in grey.
+    static func clear(_ image: CGImage) -> CGImage {
+        let w = image.width, h = image.height
+        var px = [UInt8](repeating: 255, count: w * h)
+        return px.withUnsafeMutableBytes { raw -> CGImage in
+            guard let c = CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return image }
+            c.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+            c.flush()
+            let p = raw.bindMemory(to: UInt8.self)
+            var count = [Int](repeating: 0, count: 256)
+            for v in p { count[Int(v)] += 1 }
+            func level(_ part: Double) -> Double { var n = 0; for i in 0..<256 { n += count[i]; if Double(n) >= part * Double(w * h) { return Double(i) } }; return 255 }
+            let paper = level(0.5) - 6, ink = min(level(0.004), paper - 40) // half of a scan is paper; a small part is print
+            var table = [UInt8](repeating: 0, count: 256)
+            for i in 0..<256 { table[i] = UInt8(pow(min(1, max(0, (Double(i) - ink) / (paper - ink))), 1.5) * 255) }
+            for i in p.indices { p[i] = table[Int(p[i])] }
+            return c.makeImage() ?? image
+        }
+    }
+
+    /// The recognition makes large pictures smaller and then misses small print. So a long picture is read in strips,
+    /// each a little enlarged. The strips overlap; a line counts for the strip in which its centre lies.
+    static func recognise(_ image: CGImage, scale: Double, way: Way) async throws -> [Found] {
+        let core = 900, extra = 90
+        var out: [Found] = []
+        for top in stride(from: 0, to: image.height, by: core) {
+            let from = max(0, top - extra), to = min(image.height, top + core + extra)
+            guard let cut = image.cropping(to: CGRect(x: 0, y: from, width: image.width, height: to - from)) else { continue }
+            for var f in try await recognise(larger(cut, scale), way: way) {
+                f.piece.x /= scale; f.piece.y = f.piece.y / scale + Double(from); f.piece.w /= scale; f.piece.h /= scale
+                let y = f.piece.y + f.piece.h / 2
+                guard y >= Double(top) - 5, y < Double(top + core) + 5 else { continue }
+                let twice = out.contains { abs($0.piece.y + $0.piece.h / 2 - y) < f.piece.h / 2 && min($0.piece.x + $0.piece.w, f.piece.x + f.piece.w) - max($0.piece.x, f.piece.x) > min($0.piece.w, f.piece.w) / 2 && y < Double(top) + 12 }
+                if !twice { out.append(f) }
+            }
+        }
+        return out
+    }
+    static func larger(_ image: CGImage, _ k: Double) -> CGImage {
+        let w = Int(Double(image.width) * k), h = Int(Double(image.height) * k)
+        guard k != 1, let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return image }
+        c.interpolationQuality = .high
+        c.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return c.makeImage() ?? image
+    }
+
+    static func recognise(_ image: CGImage, way: Way) async throws -> [Found] {
         let W = Double(image.width), H = Double(image.height)
-        return (request.results ?? []).compactMap { o in
-            guard let best = o.topCandidates(1).first else { return nil }
-            let b = o.boundingBox
-            let dx = (o.topRight.x - o.topLeft.x) * W, dy = (o.topRight.y - o.topLeft.y) * H
-            return Found(piece: Piece(t: best.string, x: b.minX * W, y: (1 - b.maxY) * H, w: b.width * W, h: b.height * H), angle: atan2(dy, dx))
+        func piece(_ t: String, _ b: CGRect, _ angle: Double = 0) -> Found {
+            Found(piece: Piece(t: t, x: b.minX * W, y: (1 - b.maxY) * H, w: b.width * W, h: b.height * H), angle: angle)
+        }
+        let languages = ["nl-NL", "en-US", "fr-FR"]
+        switch way {
+        case .modern:
+            guard #available(macOS 15.0, *) else { return [] }
+            var r = RecognizeTextRequest()
+            r.recognitionLevel = .accurate
+            r.usesLanguageCorrection = false // receipts have abbreviations, not sentences
+            r.minimumTextHeightFraction = 0
+            r.recognitionLanguages = languages.map { Locale.Language(identifier: $0) }
+            return try await r.perform(on: image).compactMap { o in o.topCandidates(1).first.map { piece($0.string, o.boundingBox.cgRect) } }
+        case .document:
+            guard #available(macOS 26.0, *) else { return [] }
+            var r = RecognizeDocumentsRequest()
+            r.textRecognitionOptions.useLanguageCorrection = false
+            r.textRecognitionOptions.recognitionLanguages = languages.map { Locale.Language(identifier: $0) }
+            return try await r.perform(on: image).flatMap { d in d.document.text.lines.map { piece($0.transcript, $0.boundingBox.cgRect) } }
+        case .second, .classic, .fast, .fastSmall, .fastLarge:
+            let r = VNRecognizeTextRequest()
+            if way == .second { r.revision = VNRecognizeTextRequestRevision2 }
+            r.recognitionLevel = way == .second || way == .classic ? .accurate : .fast
+            r.minimumTextHeight = 0 // the fast way skips small print otherwise
+            r.usesLanguageCorrection = false
+            let can = try r.supportedRecognitionLanguages()
+            let want = languages.filter(can.contains)
+            if !want.isEmpty { r.recognitionLanguages = want }
+            try VNImageRequestHandler(cgImage: image).perform([r])
+            return (r.results ?? []).compactMap { o in
+                guard let best = o.topCandidates(1).first else { return nil }
+                return piece(best.string, o.boundingBox, atan2((o.topRight.y - o.topLeft.y) * H, (o.topRight.x - o.topLeft.x) * W))
+            }
         }
     }
 
