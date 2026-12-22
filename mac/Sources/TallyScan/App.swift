@@ -14,6 +14,10 @@ enum Main {
             } catch { print(error); exit(1) }
             return
         }
+        if a.count == 3, a[1] == "--read-old" { // temporary: compare with version 1.0.0
+            let f = Reader.images(at: URL(fileURLWithPath: a[2])).flatMap { (try? Reader.recognise($0)) ?? [] }
+            print("OLD WAY:", f.count, f.map(\.piece.t)); return
+        }
         TallyScanApp.main()
     }
 }

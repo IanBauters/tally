@@ -12,7 +12,8 @@ enum Reader {
     struct Found { var piece: Piece; var angle: Double }
 
     static func receipts(in image: CGImage) throws -> [Receipt] {
-        let all = try recognise(image)
+        let image = clear(image)
+        let all = try recognise(image, scale: 1)
         var out: [Receipt] = []
         for group in columns(all, width: Double(image.width)) {
             var box = group.reduce(CGRect.null) { $0.union(CGRect(x: $1.piece.x, y: $1.piece.y, width: $1.piece.w, height: $1.piece.h)) }
@@ -22,11 +23,57 @@ enum Reader {
             let quarter = (slope(group) / (.pi / 2)).rounded() * .pi / 2
             let upright = turned(cut, by: quarter)
             let straight = turned(upright, by: tilt(upright))
-            let text = try recognise(straight).map(\.piece)
+            let text = try recognise(straight, scale: straight.width < 1500 ? 1.6 : 1).map(\.piece)
             guard let jpeg = jpeg(straight) else { continue }
             out.append(Receipt(image: jpeg, text: text))
         }
         return out
+    }
+
+    /// Thermal paper is often pale. Makes the paper white and the print black, in grey.
+    static func clear(_ image: CGImage) -> CGImage {
+        let w = image.width, h = image.height
+        var px = [UInt8](repeating: 255, count: w * h)
+        return px.withUnsafeMutableBytes { raw -> CGImage in
+            guard let c = CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return image }
+            c.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+            c.flush()
+            let p = raw.bindMemory(to: UInt8.self)
+            var count = [Int](repeating: 0, count: 256)
+            for v in p { count[Int(v)] += 1 }
+            func level(_ part: Double) -> Double { var n = 0; for i in 0..<256 { n += count[i]; if Double(n) >= part * Double(w * h) { return Double(i) } }; return 255 }
+            let paper = level(0.5) - 6, ink = min(level(0.004), paper - 40) // half of a scan is paper; a small part is print
+            var table = [UInt8](repeating: 0, count: 256)
+            for i in 0..<256 { table[i] = UInt8(pow(min(1, max(0, (Double(i) - ink) / (paper - ink))), 1.5) * 255) }
+            for i in p.indices { p[i] = table[Int(p[i])] }
+            return c.makeImage() ?? image
+        }
+    }
+
+    /// The recognition makes large pictures smaller and then misses small print. So a long picture is read in strips,
+    /// each a little enlarged. The strips overlap; a line counts for the strip in which its centre lies.
+    static func recognise(_ image: CGImage, scale: Double) throws -> [Found] {
+        let core = 900, extra = 90
+        var out: [Found] = []
+        for top in stride(from: 0, to: image.height, by: core) {
+            let from = max(0, top - extra), to = min(image.height, top + core + extra)
+            guard let cut = image.cropping(to: CGRect(x: 0, y: from, width: image.width, height: to - from)) else { continue }
+            for var f in try recognise(larger(cut, scale)) {
+                f.piece.x /= scale; f.piece.y = f.piece.y / scale + Double(from); f.piece.w /= scale; f.piece.h /= scale
+                let y = f.piece.y + f.piece.h / 2
+                guard y >= Double(top) - 5, y < Double(top + core) + 5 else { continue }
+                let twice = out.contains { abs($0.piece.y + $0.piece.h / 2 - y) < f.piece.h / 2 && min($0.piece.x + $0.piece.w, f.piece.x + f.piece.w) - max($0.piece.x, f.piece.x) > min($0.piece.w, f.piece.w) / 2 && y < Double(top) + 12 }
+                if !twice { out.append(f) }
+            }
+        }
+        return out
+    }
+    static func larger(_ image: CGImage, _ k: Double) -> CGImage {
+        let w = Int(Double(image.width) * k), h = Int(Double(image.height) * k)
+        guard k != 1, let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return image }
+        c.interpolationQuality = .high
+        c.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return c.makeImage() ?? image
     }
 
     static func recognise(_ image: CGImage) throws -> [Found] {

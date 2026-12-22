@@ -2,7 +2,7 @@
 // Dutch texts, keyed by the English ones.
 const NL = {
   '1 receipt to check.': '1 bon om na te kijken.', '{n} receipts to check.': '{n} bonnen om na te kijken.', 'Check': 'Nakijken', 'Receipts to check': 'Bonnen om na te kijken', 'Receipt': 'Bon', 'no date found': 'geen datum gevonden', 'not found': 'niet gevonden',
-  'Check receipt': 'Bon nakijken', 'Show receipt': 'Toon de bon', 'Scan of the receipt': 'Scan van de bon', 'Zoom in or out': 'In- of uitzoomen', 'Product': 'Product', 'Sum {a}': 'Som {a}',
+  'Recognised text': 'Herkende tekst', 'Check receipt': 'Bon nakijken', 'Show receipt': 'Toon de bon', 'Scan of the receipt': 'Scan van de bon', 'Zoom in or out': 'In- of uitzoomen', 'Product': 'Product', 'Sum {a}': 'Som {a}',
   'There is already a purchase of {a} on this date. Is this the same receipt?': 'Er is al een aankoop van {a} op deze datum. Is dit dezelfde bon?', 'No total found on the receipt.': 'Geen totaal gevonden op de bon.',
   'This is the same as the total on the receipt.': 'Dat klopt met het totaal op de bon.', 'The receipt says {b}. The difference is {c}.': 'Op de bon staat {b}. Het verschil is {c}.',
   'The sum is not the same as the total on the receipt. Save anyway?': 'De som klopt niet met het totaal op de bon. Toch bewaren?', 'Discard receipt': 'Bon weggooien', 'Discard this receipt? The scan is deleted.': 'Deze bon weggooien? De scan wordt verwijderd.',

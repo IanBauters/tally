@@ -2,7 +2,7 @@ name: Build Tally Scan for Mac
 
 on:
   push:
-    branches: [main]
+    branches: [main, scan]
     paths: ['mac/**', '.github/workflows/mac.yml']
     tags: ['scan-v*']
   workflow_dispatch:
@@ -27,7 +27,9 @@ jobs:
           APP="mac/out/root/Applications/Tally Scan.app/Contents/MacOS/TallyScan"
           file "$APP"
           "$APP" --read mac/test/sample.jpg > read.json
-          node mac/test/check.js read.json
+          "$APP" --read-old mac/test/pale.jpg
+          time "$APP" --read mac/test/pale.jpg > pale.json
+          node mac/test/check.js read.json pale.json
       - name: Install, open and send a receipt to a test server
         run: |
           sudo installer -pkg mac/out/Tally-Scan-*.pkg -target /

@@ -111,7 +111,7 @@ const same = (a, b) => { // length of the longest piece of text that both names 
 const SKIP = /prijs\s*(per|\/)|per\s?kg|voordeel|waarvan|bonuskaart|klantenkaart|extra.?kaart|zegels|\bpunten\b|omschrijving|^\W*$/i;
 const TOTAL = /^\W*(te\s*betalen|totaal|total|tota[a-z]{0,2})\b(?!\s*(korting|voordeel|btw|excl))/i;
 const SUB = /sub\s*-?t[o0]ta/i;
-const PAID = /^\W*(betaald|bancontact|visa|mastercard|maestro|pinnen|cash|contant|maaltijd|wisselgeld|payconiq)\b/i;
+const PAID = /^\W*(betaald|bancontact|visa|mastercard|maestro|pinnen|cash|contant|maaltijd|edenred|sodexo|pluxee|monizze|wisselgeld|payconiq)\b/i;
 const OFF = /^\W*(bonus|korting|actie|promo|afwijkende\W*prijs|prijsverlaging|reductie|coupon|bon\b|waardebon|gratis|\d+\s?\+\s?\d+|-\s?\d+\s?%|xtra)/i;
 const DEPOSIT = /statiegeld|leeggoed|leeg\s?goed|waarborg|emballage|vidange/i;
 
@@ -119,7 +119,7 @@ function parse(items, today = C.today()) {
   const text = rows(items), all = flat(text.join('\n'));
   // The shop with the first mention; otherwise the first line with a real word in it.
   const hit = SHOPS.map(([n, re]) => [n, all.search(re)]).filter(s => s[1] >= 0).sort((a, b) => a[1] - b[1])[0];
-  const shop = hit ? hit[0] : (text.find(l => /[a-z]{3}/i.test(l) && !/^\W*(kassa|ticket|welkom|tel)/i.test(l)) || '').slice(0, 60);
+  const shop = hit ? hit[0] : (text.slice(0, 8).find(l => /[a-z]{4}/i.test(l) && !/^\W*(kassa|ticket|welkom|tel)/i.test(l)) || '').slice(0, 60);
 
   const head = text.findIndex(l => /omschrijving|artikel.*(prijs|bedrag)|bedrag\s*(in)?\s*(€|eur|e\b)/i.test(l));
   const counted = head >= 0 && /aantal/i.test(text[head]);
@@ -128,7 +128,7 @@ function parse(items, today = C.today()) {
     const a = amount(l);
     if (SUB.test(l)) { name = null; continue; }
     if (TOTAL.test(l) && (a || products.length)) { if (a) { total = a.cents; break; } continue; }
-    if (PAID.test(l) && products.length) break;
+    if (PAID.test(l)) { if (products.length) break; continue; }
     if (SKIP.test(l)) continue;
     if (!a) {
       if (/[a-z]{3}/i.test(l) && (head >= 0 || products.length)) { name = { descr: l.replace(/^[\W\d]+(?=[a-z])/i, '').trim(), at: products.length }; missing.push(name); }

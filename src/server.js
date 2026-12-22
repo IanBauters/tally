@@ -111,7 +111,7 @@ function create(dir) {
     const lines = R.suggest(p, known, c => !!one('SELECT 1 FROM categories WHERE id=? AND archived=0', c));
     const doubles = p.total === null || !p.date ? [] : q(`SELECT p.id, p.shop, p.date FROM purchases p JOIN lines l ON l.purchase_id=p.id
       WHERE p.kind='purchase' AND p.date=? GROUP BY p.id HAVING SUM(l.cents)=?`, p.date, p.total);
-    return { id, purchase: null, shop: p.shop, date: p.date, note: '', total: p.total, lines, doubles };
+    return { id, purchase: null, shop: p.shop, date: p.date, note: '', total: p.total, lines, doubles, text: p.text };
   }
   // One total per category for a month, without separate purchases.
   function saveOpening(m, amounts, userId) {

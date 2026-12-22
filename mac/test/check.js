@@ -19,4 +19,12 @@ const [da, db] = [[0, 'OUDE KAAS', '3,25'], [1, 'KATTENVOER', '5,00']].map(([i, 
 });
 console.log('height differences', Math.round(da), Math.round(db));
 assert.ok(Math.abs(da - db) < 8 && Math.abs(da) < 12 && Math.abs(db) < 12);
+
+// A long, pale receipt.
+const pale = JSON.parse(require('fs').readFileSync(process.argv[3], 'utf8')).map(t => R.parse(t, '2026-12-22'));
+for (const p of pale) console.log(p.shop, p.date, p.total, p.lines.map(l => `${l.descr} ${l.cents}`), '\n', p.text);
+assert.equal(pale.length, 1);
+assert.deepEqual([pale[0].shop, pale[0].date, pale[0].total], ['Albert Heijn', '2026-12-02', 3679]);
+assert.equal(pale[0].lines.length, 20);
+assert.equal(pale[0].lines.reduce((s, l) => s + l.cents, 0), 3679);
 console.log('OK');

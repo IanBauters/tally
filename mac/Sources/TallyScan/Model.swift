@@ -120,7 +120,7 @@ final class Model: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegat
             do {
                 let (_, answer) = try await URLSession.shared.data(for: r)
                 switch (answer as? HTTPURLResponse)?.statusCode ?? 0 {
-                case 200: try? FileManager.default.removeItem(at: file); if first == nil { first = id }
+                case 200: try? FileManager.default.removeItem(at: file); if first == nil { first = id }; if failed { say("") }
                 case 401: say(L("Sign in to Tally below. The receipts wait on this Mac.", "Meld je hieronder aan bij Tally. De bonnen wachten op deze Mac."), problem: true); return
                 case 404: say(L("Tally on the NAS is too old. Install version 1.1.0 or later. The receipts wait on this Mac.", "Tally op de NAS is te oud. Installeer versie 1.1.0 of nieuwer. De bonnen wachten op deze Mac."), problem: true); return
                 case let s: say(L("Tally refused a receipt (code \(s)).", "Tally weigerde een bon (code \(s))."), problem: true); return
