@@ -1,0 +1,5 @@
+node_modules/
+data/
+*.tar.gz
+# personal start figures
+nas/start.json

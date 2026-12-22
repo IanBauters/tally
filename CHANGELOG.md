@@ -1,0 +1,21 @@
+# Release notes
+
+## 1.0.2 (22 December 2026)
+
+- The NAS downloads Tally from GitHub. Watchtower installs new versions.
+
+## 1.0.1 (22 December 2026)
+
+- New name: Tally. The earlier name was Kasboek.
+- New icon.
+- The installation script copies the data of Kasboek 1.0.0.
+
+## 1.0.0 (22 December 2026)
+
+- First version.
+- Overview with the amount that is left per day, the totals per category and the green, orange and red balance of the food.
+- Quick entry of purchases, with more than one product per purchase. Entry also works without a connection.
+- List of purchases, search in all months, comparison between months.
+- Monthly budget, limits per category, and carry-over to the next month.
+- A sign-in for each person, in Dutch or in English.
+- Export to CSV and a daily backup.
