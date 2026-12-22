@@ -1,6 +1,6 @@
 # Tally manual
 
-Version 1.0.3, 22 December 2026. This manual uses Simplified Technical English (ASD-STE100).
+Version 1.1.0, 22 December 2026. This manual uses Simplified Technical English (ASD-STE100).
 
 ## 1. General
 
@@ -129,7 +129,59 @@ Open Months. The red line shows the budget of each month. The table compares the
 
 Tally adds these totals to the separate purchases of that month.
 
-## 4. Settings
+## 4. Scan receipts
+
+Tally Scan is an app for the Mac. It scans receipts, reads the text and sends the result to Tally. The text recognition operates on the Mac. No receipt goes to a different service.
+
+### 4.1 Before you start
+
+- Make sure that the Mac has macOS 14 or later.
+- Make sure that Tally on the NAS has version 1.1.0 or later. The version is at the bottom of Settings.
+- Make sure that the scanner operates in the Apple app Image Capture.
+
+### 4.2 Install Tally Scan
+
+1. Download `Tally-Scan-1.0.0.pkg` from the releases page of `IanBauters/tally` on GitHub.
+2. Open the file. macOS shows a message and stops the installation, because the app is not notarised by Apple.
+3. Open System Settings, then Privacy & Security.
+4. Scroll down to Security, then click Open Anyway.
+5. Type the name and the password of an administrator.
+6. Do the steps of the installer. The app goes into the folder Applications.
+7. Open Tally Scan.
+8. Type the address of Tally. Use the Tailscale address if Tailscale is on the Mac.
+9. If macOS asks for access to devices on the local network, click Allow.
+10. Sign in with your name and password.
+
+### 4.3 Scan
+
+1. Put one or more receipts on the glass, with the text side down.
+2. Put the receipts next to each other, not above each other. Keep a space of 1 cm or more between them.
+3. Click Scan.
+4. Wait until the page to check the receipt shows.
+
+You can also use a picture or a PDF. Click Open Images, or drag the file to the window.
+
+If a receipt is longer than the glass, make two scans and check them as two purchases.
+
+If there is no connection to the NAS, the receipts wait on the Mac. The app sends them automatically.
+
+### 4.4 Check a receipt
+
+1. Compare the shop and the date with the scan.
+2. Examine the lines with an orange mark. Tally is not sure about these lines.
+3. Select the correct category for each line.
+4. Make sure that the sum is the same as the total on the receipt.
+5. Click Save. If there are more receipts, the next receipt shows.
+
+A discount has a negative amount. It gets the category of its product.
+
+Tally remembers the category of each product. The next time, it selects this category for the same product.
+
+You can also check a receipt on the phone. Open Purchases, then tap the receipt.
+
+**CAUTION: DO NOT SCAN A RECEIPT THAT IS ALREADY PART OF THE MONTH TOTALS. TALLY WOULD COUNT IT TWO TIMES, AND IT CANNOT SEE THIS.**
+
+## 5. Settings
 
 - **Monthly budget:** a new budget applies from the current month. Earlier months keep their budget.
 - **Include today:** when this is on, today is one of the remaining days.
@@ -141,13 +193,13 @@ Tally adds these totals to the separate purchases of that month.
 
 You can delete a category only if it has no purchases.
 
-## 5. Maintenance
+## 6. Maintenance
 
-### 5.1 Install a new version
+### 6.1 Install a new version
 
 Watchtower downloads and installs new versions. To do this immediately, run the task `Tally install` again. The data stays in the folder `data`.
 
-### 5.2 Restore a backup
+### 6.2 Restore a backup
 
 Tally makes one backup each day and keeps the last 30.
 
@@ -158,9 +210,11 @@ Tally makes one backup each day and keeps the last 30.
 5. Change the name of the copy to `tally.db`.
 6. Run the task `Tally install` again. The task sets the correct file permissions and starts the container.
 
+The daily backup does not include the scans. They are in the folder `data/receipts`.
+
 The backups are on the same NAS as the data. Include the folder `docker/tally/data` in your backup to a different device.
 
-### 5.3 Set a new password for a person
+### 6.3 Set a new password for a person
 
 If the person can sign in, use Change password in Settings. If not:
 
@@ -170,7 +224,7 @@ If the person can sign in, use Change password in Settings. If not:
 3. Run the task one time.
 4. Delete the task, because it contains the password.
 
-## 6. Problems
+## 7. Problems
 
 | Problem | Solution |
 |---|---|
@@ -179,8 +233,11 @@ If the person can sign in, use Change password in Settings. If not:
 | `Is port 8381 in use?` | Change `PORT` at the top of the script. Run the task again. |
 | There is no Tailscale address in `install.log`. | Set HTTPS Certificates to on in the Tailscale admin console. Run the task again. |
 | Too many attempts at sign-in. | Wait one minute. |
+| Tally Scan shows `No scanner connected`. | Connect the scanner to the Mac. Make sure that Image Capture shows the scanner. |
+| The scanner does not answer. | Close Image Capture. Disconnect the scanner, connect it again, then click Scan. |
+| Tally does not answer in Tally Scan. | Make sure that the address is correct. In System Settings, Privacy & Security, Local Network, make sure that Tally Scan is on. |
 
-## 7. Security
+## 8. Security
 
 - Tally does not open a port to the internet. Do not make a port forward to it.
 - Each person has the same permissions. Each person can see and change all data.

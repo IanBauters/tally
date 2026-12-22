@@ -7,10 +7,11 @@ const crypto = require('crypto');
 const C = require('./calc');
 const D = require('./db');
 const A = require('./auth');
+const R = require('./receipt');
 
 const VERSION = require('../package.json').version;
 const PUBLIC = path.join(__dirname, '..', 'public');
-const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', png: 'image/png', svg: 'image/svg+xml',
+const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', png: 'image/png', jpg: 'image/jpeg', svg: 'image/svg+xml',
   woff2: 'font/woff2', txt: 'text/plain; charset=utf-8', webmanifest: 'application/manifest+json' };
 
 // Errors carry a code; the site turns it into text in the person's language.
@@ -28,6 +29,9 @@ function create(dir) {
   const q = (sql, ...a) => db.prepare(sql).all(...a);
   const one = (sql, ...a) => db.prepare(sql).get(...a);
   const run = (sql, ...a) => db.prepare(sql).run(...a);
+  const images = path.join(dir, 'receipts');
+  fs.mkdirSync(images, { recursive: true });
+  const imageOf = id => path.join(images, `${id}.jpg`);
   const seedFile = path.join(dir, 'start.json');
   const month = m => { need(C.isMonth(m), 'month'); return m; };
 
@@ -66,7 +70,48 @@ function create(dir) {
         ON CONFLICT(id) DO UPDATE SET date=excluded.date, shop=excluded.shop, note=excluded.note`, id, b.date, text(b.shop, 60), text(b.note, 200), userId, new Date().toISOString());
       run('DELETE FROM lines WHERE purchase_id=?', id);
       for (const l of lines) run('INSERT INTO lines(purchase_id,cat_id,cents,descr) VALUES(?,?,?,?)', id, ...l);
+      // Remember where each product of a scanned receipt belongs. Discounts follow their product, so they are not remembered.
+      if (one('SELECT 1 FROM scans WHERE purchase_id=?', id) || (b.scan && run('UPDATE scans SET purchase_id=? WHERE id=?', id, String(b.scan)).changes)) {
+        for (const [cat, c, descr] of lines) if (c > 0 && R.productKey(descr).length > 2) {
+          run('INSERT INTO products VALUES(?,?,?,?) ON CONFLICT(shop,name) DO UPDATE SET cat_id=excluded.cat_id, used=excluded.used', R.productKey(b.shop || ''), R.productKey(descr), cat, new Date().toISOString());
+        }
+      }
     });
+  }
+
+  /* ---------- scanned receipts ---------- */
+  function saveScan(id, b, userId) {
+    need(/^[\w-]{8,64}$/.test(id), 'id');
+    if (one('SELECT 1 FROM scans WHERE id=?', id)) return; // sent twice
+    const img = Buffer.from(String(b.image || ''), 'base64');
+    need(img.length > 100 && img[0] === 0xff && img[1] === 0xd8, 'image');
+    need(Array.isArray(b.text) && b.text.length <= 2000, 'text');
+    const items = b.text.map(i => ({ t: String(i.t ?? '').slice(0, 200), x: Number(i.x), y: Number(i.y), w: Number(i.w), h: Number(i.h) }));
+    need(items.every(i => [i.x, i.y, i.w, i.h].every(Number.isFinite)), 'text');
+    fs.writeFileSync(imageOf(id), img);
+    run('INSERT INTO scans(id,created,user_id,text) VALUES(?,?,?,?)', id, new Date().toISOString(), userId, JSON.stringify(items));
+  }
+  function dropScan(id) { run('DELETE FROM scans WHERE id=?', id); fs.rmSync(imageOf(id), { force: true }); }
+  const seen = new Map(); // reading a receipt takes a moment, so keep the last results
+  function readScan(s) {
+    const k = `${s.id} ${C.today()}`;
+    if (!seen.has(k)) { if (seen.size > 100) seen.clear(); seen.set(k, R.parse(JSON.parse(s.text))); }
+    return seen.get(k);
+  }
+  function review(id) {
+    const s = one('SELECT * FROM scans WHERE id=?', id);
+    need(s, 'scan-gone', 404);
+    const p = readScan(s), done = s.purchase_id && withLines(q(`${PURCHASE} WHERE p.id=?`, s.purchase_id))[0];
+    if (done) return { id, purchase: done.id, shop: done.shop, date: done.date, note: done.note, total: p.total, lines: done.lines, doubles: [] };
+    const shop = R.productKey(p.shop);
+    const known = descr => {
+      const n = R.productKey(descr);
+      return n.length > 2 ? one('SELECT cat_id FROM products WHERE name=? ORDER BY shop=? DESC, used DESC LIMIT 1', n, shop)?.cat_id : null;
+    };
+    const lines = R.suggest(p, known, c => !!one('SELECT 1 FROM categories WHERE id=? AND archived=0', c));
+    const doubles = p.total === null || !p.date ? [] : q(`SELECT p.id, p.shop, p.date FROM purchases p JOIN lines l ON l.purchase_id=p.id
+      WHERE p.kind='purchase' AND p.date=? GROUP BY p.id HAVING SUM(l.cents)=?`, p.date, p.total);
+    return { id, purchase: null, shop: p.shop, date: p.date, note: '', total: p.total, lines, doubles };
   }
   // One total per category for a month, without separate purchases.
   function saveOpening(m, amounts, userId) {
@@ -90,7 +135,7 @@ function create(dir) {
     const get = db.prepare('SELECT cat_id cat, cents, descr FROM lines WHERE purchase_id=? ORDER BY id');
     return ps.map(p => ({ ...p, lines: get.all(p.id) }));
   }
-  const PURCHASE = 'SELECT p.id, p.date, p.shop, p.note, p.kind, u.name AS person FROM purchases p LEFT JOIN users u ON u.id=p.user_id';
+  const PURCHASE = 'SELECT p.id, p.date, p.shop, p.note, p.kind, u.name AS person, (SELECT s.id FROM scans s WHERE s.purchase_id=p.id LIMIT 1) AS scan FROM purchases p LEFT JOIN users u ON u.id=p.user_id';
   function readSeed() { try { return JSON.parse(fs.readFileSync(seedFile, 'utf8')); } catch { return null; } }
 
   /* ---------- routes that need no sign-in ---------- */
@@ -123,6 +168,7 @@ function create(dir) {
       groups: q('SELECT id,nl,en FROM groups ORDER BY pos'),
       categories: q('SELECT id,group_id AS "group",name,colour,drink,archived FROM categories ORDER BY pos'),
       users: q('SELECT id,name FROM users ORDER BY id'),
+      scans: one('SELECT COUNT(*) n FROM scans WHERE purchase_id IS NULL').n,
       shops: q("SELECT shop FROM purchases WHERE shop<>'' GROUP BY shop ORDER BY COUNT(*) DESC, shop LIMIT 50").map(r => r.shop)
     }),
     'GET /api/month': ({ url }) => D.monthView(db, month(url.searchParams.get('m') || C.today().slice(0, 7))),
@@ -139,7 +185,16 @@ function create(dir) {
         ORDER BY p.date DESC, p.created DESC LIMIT 200`, like));
     },
     'PUT /api/purchases/:id': ({ id, b, me }) => { savePurchase(id, b, me.id); return {}; },
-    'DELETE /api/purchases/:id': ({ id }) => { run('DELETE FROM purchases WHERE id=?', id); return {}; },
+    'DELETE /api/purchases/:id': ({ id }) => { q('SELECT id FROM scans WHERE purchase_id=?', id).forEach(s => dropScan(s.id)); run('DELETE FROM purchases WHERE id=?', id); return {}; },
+    'GET /api/scans': () => q('SELECT * FROM scans WHERE purchase_id IS NULL ORDER BY created').map(s => { const p = readScan(s); return { id: s.id, shop: p.shop, date: p.date, total: p.total, lines: p.lines.length }; }),
+    'PUT /api/scans/:id': ({ id, b, me }) => { saveScan(id, b, me.id); return { id }; },
+    'GET /api/scans/:id': ({ id }) => review(id),
+    'DELETE /api/scans/:id': ({ id }) => { need(!one('SELECT purchase_id p FROM scans WHERE id=?', id)?.p, 'scan-used', 409); dropScan(id); return {}; },
+    'GET /api/scans/:id/image': ({ id, res }) => {
+      need(one('SELECT 1 FROM scans WHERE id=?', id) && fs.existsSync(imageOf(id)), 'scan-gone', 404);
+      res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=31536000, immutable' });
+      res.end(fs.readFileSync(imageOf(id)));
+    },
     'PUT /api/opening/:id': ({ id, b, me }) => { D.tx(db, () => saveOpening(id, b.amounts, me.id)); return {}; },
     'PUT /api/settings': ({ b }) => {
       D.tx(db, () => {
@@ -211,10 +266,10 @@ function create(dir) {
     const m = p.match(/^(\/api\/\w+)\/([\w-]+)(\/\w+)?$/);
     return m ? [table[`${method} ${m[1]}/:id${m[3] || ''}`], m[2]] : [null, null];
   }
-  function body(req) {
+  function body(req, max) {
     return new Promise((ok, no) => {
       let n = 0; const parts = [];
-      req.on('data', d => { n += d.length; if (n > 1e6) { no(new Bad('too-large', 413)); req.destroy(); } else parts.push(d); });
+      req.on('data', d => { n += d.length; if (n > max) { no(new Bad('too-large', 413)); req.destroy(); } else parts.push(d); });
       req.on('end', () => { try { const v = JSON.parse(Buffer.concat(parts).toString() || '{}'); ok(v && typeof v === 'object' ? v : {}); } catch { no(new Bad('json')); } });
       req.on('error', no);
     });
@@ -248,7 +303,7 @@ function create(dir) {
       if (req.method === 'POST' || req.method === 'PUT') {
         // Other websites cannot send this content type without permission, so they cannot act for a signed-in person.
         need((req.headers['content-type'] || '').startsWith('application/json'), 'json', 415);
-        ctx.b = await body(req);
+        ctx.b = await body(req, p.startsWith('/api/scans/') ? 2e7 : 1e6);
       }
       const out = h({ ...ctx, id });
       if (!res.writableEnded) json(200, out);

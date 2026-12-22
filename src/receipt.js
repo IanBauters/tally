@@ -1,0 +1,193 @@
+'use strict';
+// Turns recognised text with positions into a shop, a date, product lines and a total.
+// Input: [{ t: text, x, y, w, h }] in pixels of the receipt image, y downwards.
+const C = require('./calc');
+
+const SHOPS = [['Jumbo', /\bjumbo\b/], ['Albert Heijn', /albert\s*heijn|\bah\.be\b/], ['Colruyt', /colruyt/], ['Bio-Planet', /bio-?\s?planet/], ['OKay', /\bokay\b/], ['Spar', /\bspar\b/],
+  ['Delhaize', /delhaize/], ['Lidl', /\blidl\b/], ['ALDI', /\baldi\b/], ['Carrefour', /carrefour/], ['Intermarché', /intermarch/], ['Cru', /\bcru\b/], ['Kruidvat', /kruidvat/], ['Action', /\baction\b/],
+  ['Tom&Co', /tom\s?&\s?co/], ['Maxi Zoo', /maxi\s?zoo/], ['AVEVE', /aveve/], ['Horta', /\bhorta\b/], ['Zooplus', /zooplus/], ['Hubo', /\bhubo\b/], ['Brico', /\bbrico\b/], ['Gamma', /\bgamma\b/], ['IKEA', /\bikea\b/],
+  ['HEMA', /\bhema\b/], ['Decathlon', /decathlon/], ['Di', /\bdi\.be\b/], ['Medi-Market', /medi-?\s?market/], ['Dreamland', /dreamland/], ['Zeeman', /zeeman/]];
+
+// First match wins, so the more specific words come first. "?" at the end: a guess to check.
+const WORDS = [
+  ['vlees', 'kiphaas|kipfilet'], ['zuivel', 'chocomel|cecemel'], ['eten-overige', 'soep|saus|ketchup|pesto'],
+  ['dier-voeding', 'catisfaction|whiskas|felix|sheba|kattenvoer|kattensnack|hondenvoer|hondensnack|pedigree|friskies|purina|royal canin|legkorrel|legmeel|kippenvoer|kippengraan|gemengd graan|vogelvoer|konijnenvoer|brokjes|dentastix'],
+  ['dier-bodem', 'kattenbak|kattenbakvulling|houtkrul|\\bstro\\b|hooi\\b|strooisel|bodembedek'],
+  ['huis-zakken', 'vuilniszak|vuilzak|pmd.?zak|restafval|afvalzak'],
+  ['afwas', 'afwas|vaatwas|dreft|sun tab|finish'], ['was', 'wasmiddel|wasverz|wasverzachter|ariel|\\bdash\\b|persil|lenor|robijn|vlekken'],
+  ['reiniging', 'allesrein|bleek|javel|\\bcif\\b|dettol|ajax|wc.?rein|wc.?blok|schoonmaak|spons|microvezel|ontkalk'],
+  ['hygiene', 'shampoo|douche|tandpasta|tandenb|zeep|\\bdeo\\b|deodor|toiletpap|wc.?papier|zakdoek|maandverb|tampon|luier|pampers|scheer|nivea|colgate|dove\\b|wattens'],
+  ['noten', 'cashew|amandel|walno|hazelno|pistache|notenm|gemengde noten|pijnboom|zonnebloempit|pompoenpit|chiazaad|lijnzaad|pindakaas'],
+  ['snoep', 'choco|chocol|koek|wafel|snoep|m&m|malteser|after eight|trolli|haribo|tony|lotus|speculoos|\\bmars\\b|snickers|twix|kitkat|bounty|milka|cote d|côte d|kinder|oreo|biscuit|drop\\b|praline|ijsje|roomijs|magnum|cake|gebak|muffin|donut|speculaas|napoleon|mentos'],
+  ['zuivel', 'yoghurt|yogh|yog\\b|melk|danoon|danone|danio|activia|alpro|slagroom|room\\b|kookroom|karnem|skyr|kwark|platte kaas|inex|pudding|sojadrink|haverdrink|vla\\b'],
+  ['frieten', 'friet|pizza|margherita|chips|croky|lays|doritos|pringles|kroket|mora\\b|nugget|frikandel|bitterbal|lay.s'], ['frieten?', 'oetker'],
+  ['frisdrank', 'cola|kola|fanta|sprite|guarana|ice.?tea|lipton|fuze|pepsi|red ?bull|monster|limonade|schweppes|tonic|7.?up|oasis|capri|fristi|aquarius|energy'],
+  ['dranken', '\\bspa\\b|\\bbru\\b|chaudfont|evian|mineraalw|plat water|bruisw|fruitsap|sinaasappelsap|appelsap|\\bsap\\b|koffie|thee\\b|bier|jupiler|duvel|wijn|cava|prosecco'],
+  ['eieren', 'eieren|\\bei\\b|scharrelei'],
+  ['kaas', 'kaas|gorgonz|mozza|parmig|parmez|feta|brie\\b|camemb|gouda|emmental|mascarp|ricotta|cheddar|raclette|philadelphia|boursin|halloumi|comt'],
+  ['granen?', 'luxe hamburg'],
+  ['vlees', 'kip|ham\\b|salami|gehakt|worst|steak|rund|varken|spek|bacon|filet|kalkoen|burger|hamburg|tofu|vegetar|vega|quorn|zalm|tonijn|vis\\b|scampi|garnaal|kabelj|charcut|chorizo|prosc|pat[eé]\\b|lam\\b|falafel'],
+  ['granen', 'brood|tijger|broodje|pistolet|baguette|stokbrood|croiss|sandwich|toast|penne|spagh|pasta|macaroni|fusilli|tagliat|lasagne|rijst|couscous|quinoa|bulgur|havermout|muesli|granola|cornfl|aardapp|krieltjes|bloem\\b|wrap|tortilla|crackers|beschuit|pita|naan|noedel|noodle'],
+  ['peulvruchten', 'linzen|kikkererw|kidney|bruine bonen|witte bonen|hummus|zwarte bonen|spliterw'],
+  ['olien', 'olie|olijfol|boter|margarine|becel|mayon|bakvet|alpro bak|solo\\b'],
+  ['fruit', 'banaan|bananen|chiquita|appel|peer\\b|peren|kiwi|ananas|sinaas|mandar|clement|druif|druiven|aardbei|framboz|blauwe bes|citroen|limoen|mango|meloen|avocado|perzik|nectar|pruim|fruit'],
+  ['groenten', 'tomaat|tomaten(?!s)|sla\\b|ijsberg|komkom|paprika|wortel|ajuin|\\bui\\b|uien|look\\b|knoflook|prei|broccoli|bloemkool|spinazie|courget|auberg|champign|witloof|kool\\b|selder|venkel|boontjes|erwt|radijs|rucola|veldsla|pompoen|groent|spruit|asperge|biet'],
+  ['eten-overige', 'mosterd|kruiden|peper|zout\\b|suiker|honing|confituur|bouillon|azijn|passata']
+].map(([c, r]) => {
+  // Dutch joins words (beenham, honingwafels), so longer words count anywhere; short ones only at the start of a word.
+  const any = [], start = [];
+  for (const w of r.split('|')) (w.length >= 4 ? any : start).push(w);
+  return [c.replace('?', ''), new RegExp([any.length ? any.join('|') : null, start.length ? `(?:^|[^a-z])(?:${start.join('|')})` : null].filter(Boolean).join('|')), c.endsWith('?')];
+});
+
+const flat = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+// The name under which a product is remembered: without case, accents, punctuation and spaces.
+const productKey = s => flat(String(s)).replace(/[^a-z0-9]/g, '').slice(0, 60);
+
+function guess(name) {
+  const n = flat(name).replace(/\bjmb\b|\bjumbo('s)?\b|^ah\b/g, ' ');
+  for (const [cat, re, doubt] of WORDS) if (re.test(n)) return { cat, doubt };
+  return { cat: null, doubt: true };
+}
+
+/* ---------- rows ---------- */
+const median = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
+function rows(items) {
+  const it = items.filter(i => i && typeof i.t === 'string' && i.t.trim() && i.h > 0).map(i => ({ ...i, t: i.t.trim(), cy: i.y + i.h / 2, cx: i.x + i.w / 2 }));
+  if (!it.length) return [];
+  const h = median(it.map(i => i.h));
+  // Crumpled paper: the price column can sit a little higher or lower than the names. Try small slopes and keep the one
+  // for which the text on the right lines up best with the text on the left.
+  const wide = Math.max(...it.map(i => i.x + i.w)) - Math.min(...it.map(i => i.x));
+  const price = it.filter(i => /\d[.,]\s?\d\d\s*[A-Z]?$/.test(i.t)), rest = it.filter(i => !price.includes(i) && i.h < h * 1.6);
+  let best = 0, score = Infinity;
+  for (let k = -12; k <= 12; k++) {
+    const s = k * h * 0.07 / wide; let sum = 0;
+    for (const p of price) sum += Math.min(h * 0.6, ...rest.filter(r => r.cx < p.cx).map(r => Math.abs(p.cy - r.cy - s * (p.cx - r.cx))));
+    sum += price.length * h * 0.012 * Math.abs(k);
+    if (sum < score) { score = sum; best = s; }
+  }
+  for (const i of it) i.cy -= best * i.cx;
+  it.sort((a, b) => a.cy - b.cy);
+  const out = [];
+  for (const i of it) {
+    let row = null, near = Infinity;
+    for (const r of out.slice(-3)) {
+      const d = Math.abs(r.cy - i.cy), clash = r.items.some(o => Math.min(o.x + o.w, i.x + i.w) - Math.max(o.x, i.x) > Math.min(o.w, i.w) * 0.4);
+      if (d < Math.max(h, Math.min(i.h, r.h)) * 0.55 && !clash && d < near) { row = r; near = d; }
+    }
+    if (row) { row.items.push(i); row.cy = row.items.reduce((a, o) => a + o.cy, 0) / row.items.length; row.h = Math.max(row.h, i.h); } else out.push({ cy: i.cy, h: i.h, items: [i] });
+  }
+  return out.sort((a, b) => a.cy - b.cy).map(r => r.items.sort((a, b) => a.x - b.x).map(i => i.t).join('  ').replace(/[−–—~](?=\s?\d)/g, '-').replace(/[‘’´`]/g, "'"));
+}
+
+/* ---------- amounts and dates ---------- */
+const AMOUNT = /(^|\s)([€]?\s?-?\s?[€]?\s?[\dOoQlI]{1,4}\s?[.,]\s?[\dOoQlI]{2}\s?-?)\s*(?:€|EUR)?\s*([A-Z*]{1,2})?\s*[.:'|_]*$/;
+function amount(s) {
+  const m = s.match(AMOUNT);
+  if (!m || !/\d/.test(m[2])) return null;
+  const d = m[2].replace(/[OoQ]/g, '0').replace(/[lI]/g, '1').replace(/[^\d]/g, '');
+  return { cents: Number(d) * (m[2].includes('-') ? -1 : 1), flag: m[3] || '', rest: s.slice(0, m.index).trim() };
+}
+function findDate(lines, today) {
+  const found = [];
+  for (const l of lines) {
+    if (/exp|verval|geldig|t\.?e\.?m|valid/i.test(l) && !/datum\s+\d.*\d\d:\d\d/i.test(l)) continue;
+    for (const m of l.matchAll(/(?<!\d)(\d{1,2})\s?[-/.]\s?(\d{1,2})\s?[-/.]\s?(20\d{2}|\d{2})(?!\d)/g)) {
+      const d = `${m[3].length === 2 ? '20' + m[3] : m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+      if (C.isDate(d) && d <= today && d >= `${+today.slice(0, 4) - 2}${today.slice(4)}`) found.push({ d, time: /\d{1,2}:\d{2}/.test(l) });
+    }
+  }
+  return (found.find(f => f.time) || found[0])?.d ?? null;
+}
+
+/* ---------- discounts ---------- */
+const same = (a, b) => { // length of the longest piece of text that both names contain
+  let best = 0;
+  for (let i = 0; i < a.length; i++) for (let j = 0; j < b.length; j++) { let k = 0; while (a[i + k] && a[i + k] === b[j + k]) k++; if (k > best) best = k; }
+  return best;
+};
+
+const SKIP = /prijs\s*(per|\/)|per\s?kg|voordeel|waarvan|bonuskaart|klantenkaart|extra.?kaart|zegels|\bpunten\b|omschrijving|^\W*$/i;
+const TOTAL = /^\W*(te\s*betalen|totaal|total|tota[a-z]{0,2})\b(?!\s*(korting|voordeel|btw|excl))/i;
+const SUB = /sub\s*-?t[o0]ta/i;
+const PAID = /^\W*(betaald|bancontact|visa|mastercard|maestro|pinnen|cash|contant|maaltijd|wisselgeld|payconiq)\b/i;
+const OFF = /^\W*(bonus|korting|actie|promo|afwijkende\W*prijs|prijsverlaging|reductie|coupon|bon\b|waardebon|gratis|\d+\s?\+\s?\d+|-\s?\d+\s?%|xtra)/i;
+const DEPOSIT = /statiegeld|leeggoed|leeg\s?goed|waarborg|emballage|vidange/i;
+
+function parse(items, today = C.today()) {
+  const text = rows(items), all = flat(text.join('\n'));
+  // The shop with the first mention; otherwise the first line with a real word in it.
+  const hit = SHOPS.map(([n, re]) => [n, all.search(re)]).filter(s => s[1] >= 0).sort((a, b) => a[1] - b[1])[0];
+  const shop = hit ? hit[0] : (text.find(l => /[a-z]{3}/i.test(l) && !/^\W*(kassa|ticket|welkom|tel)/i.test(l)) || '').slice(0, 60);
+
+  const head = text.findIndex(l => /omschrijving|artikel.*(prijs|bedrag)|bedrag\s*(in)?\s*(€|eur|e\b)/i.test(l));
+  const counted = head >= 0 && /aantal/i.test(text[head]);
+  let total = null, name = null, products = [], offs = [], missing = [];
+  for (const l of text.slice(head + 1)) {
+    const a = amount(l);
+    if (SUB.test(l)) { name = null; continue; }
+    if (TOTAL.test(l) && (a || products.length)) { if (a) { total = a.cents; break; } continue; }
+    if (PAID.test(l) && products.length) break;
+    if (SKIP.test(l)) continue;
+    if (!a) {
+      if (/[a-z]{3}/i.test(l) && (head >= 0 || products.length)) { name = { descr: l.replace(/^[\W\d]+(?=[a-z])/i, '').trim(), at: products.length }; missing.push(name); }
+      continue;
+    }
+    let rest = a.rest.replace(/^[^\w-]+/, ''), descr = rest, qty = null;
+    const times = rest.match(/^(\d{1,3}([.,]\d{1,3})?)\s*(kg|g|st|l)?\s*[xX*×%]\s*[€]?\s*\d{1,4}\s*[.,]*\s*\d{2}\b/);
+    if (times || !/[a-z]{2}/i.test(rest)) { // "2 X 9,99  19,98" below the product name
+      if (!name) continue;
+      descr = name.descr; missing = missing.filter(m => m !== name);
+    } else {
+      if (counted) { const q = rest.match(/^\W*[\dltIi]{1,3}([.,]\s?\d{1,3}\s?kg)?[.,]?\s+(?=\S)/); if (q) { qty = q[0].trim(); descr = rest.slice(q[0].length); } }
+      descr = descr.replace(/\s+[€]?\d{1,4}[.,]\d{2,3}$/, '').trim();
+    }
+    name = null;
+    descr = descr.replace(/\s{2,}/g, ' ').slice(0, 120);
+    if (!a.cents) continue;
+    const p = { descr, cents: a.cents, flag: a.flag };
+    if (a.cents < 0 || (OFF.test(descr) && total === null && products.length && /^\W*(bonus|korting)\b/i.test(descr))) { offs.push({ ...p, cents: -Math.abs(a.cents), after: products.length - 1 }); continue; }
+    products.push(p);
+  }
+  for (const p of products) Object.assign(p, DEPOSIT.test(p.descr) ? { deposit: true } : guess(p.descr));
+
+  // Which product does a discount belong to? The same words, then a product with a discount mark that is still free, then the line above.
+  const used = new Set(), key = o => productKey(o.descr.replace(/^\W*(bonus|korting|actie|promo)\W*/i, ''));
+  const target = new Map();
+  for (const o of offs) {
+    const k = key(o); let n = 0, m = [];
+    if (k.length >= 4 && !/^afwijkende/.test(k)) for (const p of products) { const s = same(k, productKey(p.descr)); if (s >= 4 && s > n) { n = s; m = [p]; } else if (s >= 4 && s === n) m.push(p); }
+    if (m.length) { target.set(o, m[0]); m.forEach(p => used.add(p)); }
+  }
+  for (const o of offs) if (!target.has(o)) {
+    const free = products.filter(p => p.flag && !used.has(p));
+    if (o.flag === '' && free.length && /^\W*bonus/i.test(o.descr)) { target.set(o, free[0]); used.add(free[0]); } else target.set(o, products[Math.max(0, o.after)]);
+  }
+  const lines = [];
+  products.forEach((p, i) => {
+    lines.push(p);
+    for (const o of offs) if (target.get(o) === p) lines.push({ descr: o.descr, cents: o.cents, of: p });
+    if (p.deposit) p.of = products.slice(0, i).reverse().find(x => !x.deposit) || null;
+  });
+  for (const o of offs) if (!target.get(o)) lines.push({ descr: o.descr, cents: o.cents, cat: null, doubt: true });
+
+  // One product without a readable price: it must be the difference with the total.
+  const sum = lines.reduce((s, l) => s + l.cents, 0), gap = total === null ? 0 : total - sum;
+  if (gap > 0 && missing.length === 1) lines.splice(lines.findIndex(l => products.indexOf(l) >= missing[0].at) >>> 0, 0, { descr: missing[0].descr.slice(0, 120), cents: gap, ...guess(missing[0].descr), doubt: true });
+  return { shop, date: findDate(text, today), total, text, lines };
+}
+
+// Adds the categories: first what the household chose before, then the guess. A discount follows its product.
+function suggest(parsed, remembered, exists) {
+  const done = new Map();
+  const cat = l => {
+    if (done.has(l)) return done.get(l);
+    const mine = remembered(l.descr);
+    let r = mine ? { cat: mine, doubt: false } : l.of ? { ...cat(l.of) } : { cat: l.cat ?? null, doubt: !!l.doubt };
+    if (!r.cat || !exists(r.cat)) r = { cat: null, doubt: true };
+    done.set(l, r); return r;
+  };
+  return parsed.lines.map(l => ({ descr: l.descr, cents: l.cents, ...cat(l) }));
+}
+module.exports = { parse, suggest, rows, guess, productKey };

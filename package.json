@@ -1,11 +1,11 @@
 {
   "name": "tally",
-  "version": "1.0.3",
+  "version": "1.1.0",
   "description": "Household budget by product type, self-hosted.",
   "main": "src/server.js",
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning src/server.js",
-    "test": "node --disable-warning=ExperimentalWarning --test"
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js"
   },
   "engines": { "node": ">=22.13" },
   "private": true

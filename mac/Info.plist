@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleName</key><string>Tally Scan</string>
+  <key>CFBundleDisplayName</key><string>Tally Scan</string>
+  <key>CFBundleIdentifier</key><string>be.ianbauters.tallyscan</string>
+  <key>CFBundleExecutable</key><string>TallyScan</string>
+  <key>CFBundleIconFile</key><string>TallyScan</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>VERSION</string>
+  <key>CFBundleVersion</key><string>VERSION</string>
+  <key>CFBundleDevelopmentRegion</key><string>nl</string>
+  <key>CFBundleLocalizations</key><array><string>nl</string><string>en</string></array>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.finance</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSLocalNetworkUsageDescription</key><string>Tally Scan stuurt je bonnen naar Tally op je NAS. / Tally Scan sends your receipts to Tally on your NAS.</string>
+  <key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><true/></dict>
+  <key>CFBundleDocumentTypes</key><array><dict><key>CFBundleTypeName</key><string>Image or PDF</string><key>CFBundleTypeRole</key><string>Viewer</string><key>LSHandlerRank</key><string>None</string>
+    <key>LSItemContentTypes</key><array><string>public.image</string><string>com.adobe.pdf</string></array></dict></array>
+</dict></plist>

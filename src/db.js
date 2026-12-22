@@ -57,7 +57,13 @@ const MIGRATIONS = [db => {
   GROUPS.forEach((x, i) => g.run(...x, i));
   const c = db.prepare('INSERT INTO categories(id,group_id,name,colour,drink,pos) VALUES(?,?,?,?,?,?)');
   CATEGORIES.forEach((x, i) => c.run(...x, i));
-}];
+}, db => db.exec(`
+    CREATE TABLE scans(id TEXT PRIMARY KEY, created TEXT NOT NULL, user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      text TEXT NOT NULL, purchase_id TEXT REFERENCES purchases(id) ON DELETE SET NULL);
+    CREATE INDEX scans_purchase ON scans(purchase_id);
+    CREATE TABLE products(shop TEXT NOT NULL, name TEXT NOT NULL, cat_id TEXT NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+      used TEXT NOT NULL, PRIMARY KEY(shop, name));
+    CREATE INDEX products_name ON products(name);`)];
 
 function open(dir) {
   fs.mkdirSync(path.join(dir, 'backups'), { recursive: true });

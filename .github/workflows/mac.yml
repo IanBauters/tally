@@ -1,0 +1,55 @@
+name: Build Tally Scan for Mac
+
+on:
+  push:
+    branches: [main]
+    paths: ['mac/**', '.github/workflows/mac.yml']
+    tags: ['scan-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-26-intel
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build
+        timeout-minutes: 10
+        run: mac/build.sh "$(cat mac/VERSION)"
+      - name: Read the invented scan
+        run: |
+          APP="mac/out/root/Applications/Tally Scan.app/Contents/MacOS/TallyScan"
+          file "$APP"
+          "$APP" --read mac/test/sample.jpg > read.json
+          node mac/test/check.js read.json
+      - name: Install, open and send a receipt to a test server
+        run: |
+          sudo installer -pkg mac/out/Tally-Scan-*.pkg -target /
+          DATA_DIR=$PWD/data PORT=8099 node src/server.js & sleep 2
+          curl -s -c jar -H 'Content-Type: application/json' -d '{"name":"Test","password":"langgenoeg","budget":80000}' http://127.0.0.1:8099/api/setup
+          export TALLY_SESSION=$(awk '$6 == "tally" { print $7 }' jar)
+          defaults write be.ianbauters.tallyscan address http://127.0.0.1:8099
+          open --env TALLY_SESSION="$TALLY_SESSION" -a "/Applications/Tally Scan.app" mac/test/sample.jpg
+          for i in $(seq 40); do n=$(curl -s -b jar http://127.0.0.1:8099/api/scans | node -pe 'JSON.parse(require("fs").readFileSync(0)).length'); [ "$n" = 2 ] && break; sleep 1; done
+          sleep 5; mkdir -p shots; screencapture -x shots/app.png || true
+          pgrep -lf TallyScan
+          [ "$n" = 2 ] || { echo "Received: $n"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tally-scan
+          path: |
+            mac/out/*.pkg
+            shots/app.png
+            read.json
+      - name: Publish the installer
+        if: startsWith(github.ref, 'refs/tags/scan-v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" mac/out/*.pkg --title "Tally Scan $(cat mac/VERSION)" --notes "Installer for macOS 14 and later. Needs Tally 1.1.0 or later on the NAS."

@@ -1,6 +1,12 @@
 'use strict';
 // Dutch texts, keyed by the English ones.
 const NL = {
+  '1 receipt to check.': '1 bon om na te kijken.', '{n} receipts to check.': '{n} bonnen om na te kijken.', 'Check': 'Nakijken', 'Receipts to check': 'Bonnen om na te kijken', 'Receipt': 'Bon', 'no date found': 'geen datum gevonden', 'not found': 'niet gevonden',
+  'Check receipt': 'Bon nakijken', 'Show receipt': 'Toon de bon', 'Scan of the receipt': 'Scan van de bon', 'Zoom in or out': 'In- of uitzoomen', 'Product': 'Product', 'Sum {a}': 'Som {a}',
+  'There is already a purchase of {a} on this date. Is this the same receipt?': 'Er is al een aankoop van {a} op deze datum. Is dit dezelfde bon?', 'No total found on the receipt.': 'Geen totaal gevonden op de bon.',
+  'This is the same as the total on the receipt.': 'Dat klopt met het totaal op de bon.', 'The receipt says {b}. The difference is {c}.': 'Op de bon staat {b}. Het verschil is {c}.',
+  'The sum is not the same as the total on the receipt. Save anyway?': 'De som klopt niet met het totaal op de bon. Toch bewaren?', 'Discard receipt': 'Bon weggooien', 'Discard this receipt? The scan is deleted.': 'Deze bon weggooien? De scan wordt verwijderd.',
+  'e:scan-gone': 'Deze bon bestaat niet meer.',
   'per day': 'per dag', 'Left per day': 'Over per dag',
   'for the {n} days after today': 'voor de {n} dagen na vandaag', 'for the last day after today': 'voor de laatste dag na vandaag',
   'for {n} days, today included': 'voor {n} dagen, vandaag meegeteld', 'for today, the last day': 'voor vandaag, de laatste dag', 'for the {n} days of this month': 'voor de {n} dagen van deze maand',
@@ -42,6 +48,7 @@ const NL = {
   'e:setup-done': 'Tally is al ingesteld. Laad de pagina opnieuw.', 'e:server': 'Er ging iets mis op de NAS. Kijk in het logboek van de container.'
 };
 const EN_ERR = {
+  'e:scan-gone': 'This receipt no longer exists.',
   'e:login': 'Name or password is wrong.', 'e:wait': 'Too many attempts. Wait one minute and try again.', 'e:name': 'Enter a name.', 'e:name-taken': 'This name exists already. Choose another.',
   'e:password-short': 'Use at least 8 characters for the password.', 'e:current': 'The current password is wrong.', 'e:amount': 'That amount is not valid. Write it like 12,50.', 'e:date': 'Choose a valid date.',
   'e:month': 'Choose a valid month.', 'e:category': 'This category no longer exists. Choose another.', 'e:category-used': 'This category already has purchases. Hide it instead of deleting it.',

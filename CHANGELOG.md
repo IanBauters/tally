@@ -1,5 +1,14 @@
 # Release notes
 
+## 1.1.0 (22 December 2026)
+
+- Scanned receipts. Tally reads the shop, the date, the products, the discounts and the total.
+- A page to check a receipt beside its scan, on the Mac and on the phone.
+- Tally remembers the category of each product for each shop.
+- A warning when a purchase with the same date and total is already there.
+- The scan stays with the purchase.
+- New Mac app: Tally Scan 1.0.0.
+
 ## 1.0.3 (22 December 2026)
 
 - The full installation goes through Task Scheduler. It is not necessary to make a folder or to upload a file.

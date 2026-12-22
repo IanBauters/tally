@@ -100,12 +100,13 @@ function notices() {
     + (wait ? `<div class="note"><span>${wait === 1 ? t('1 purchase waits for a connection.') : t('{n} purchases wait for a connection.', { n: wait })}</span><button data-a="flush">${t('Send now')}</button></div>` : '')
     + S.outbox.filter(p => p.error).map(p => `<div class="note"><span class="bad">${t('The NAS refused this purchase: {e}', { e: esc(errText({ message: p.error })) })}</span><button data-a="fix" data-id="${p.id}">${t('Edit purchase')}</button><button data-a="discard" data-id="${p.id}">${t('Discard')}</button></div>`).join('');
 }
+const toCheck = n => (n.length ? `<div class="note"><span>${n.length === 1 ? t('1 receipt to check.') : t('{n} receipts to check.', { n: n.length })}</span><button data-a="scan" data-id="${n[0].id}">${t('Check')}</button></div>` : '');
 const PARTS = [['eat', 'Food'], ['drink', 'Drinks'], ['house', 'Housekeeping'], ['animals', 'Animals']];
 
 /* ---------- pages ---------- */
 const pages = {
   async overview() {
-    const v = await read('/api/month?m=' + S.month, 'month.' + S.month), T = v.totals, over = v.left < 0;
+    const [v, scans] = await Promise.all([read('/api/month?m=' + S.month, 'month.' + S.month), read('/api/scans', 'scans')]), T = v.totals, over = v.left < 0;
     const whenKey = v.state === 'future' ? 'for the {n} days of this month' : S.cfg.countToday ? (v.days === 1 ? 'for today, the last day' : 'for {n} days, today included') : (v.days === 1 ? 'for the last day after today' : 'for the {n} days after today');
     const perDay = v.perDay !== null && !over;
     const big = perDay ? `<b>${euro(v.perDay)}</b><span>${t('per day')}, ${t(whenKey, { n: v.days })}</span>`
@@ -125,7 +126,7 @@ const pages = {
       }).join('')}</div>`;
     }).join('');
     const scale = ['green', 'orange', 'red'], sc = scale.reduce((a, k) => a + Math.max(0, T[k]), 0);
-    return monthBar() + notices() + `<section class="day">${big}</section>
+    return monthBar() + notices() + toCheck(scans) + `<section class="day">${big}</section>
       <div class="strip" aria-hidden="true">${strip}</div>
       <p style="margin-bottom:10px">${t(over ? '{a} over the budget of {b}' : '{a} left of {b}', { a: euro(Math.abs(v.left)), b: euro(v.budget) })}</p>
       <ul class="legend">${PARTS.filter(([k]) => T[k]).map(([k, n]) => `<li><i class="${k}"></i>${t(n)}</li>`).join('')}${v.left > 0 ? `<li><i class="left"></i>${t('Left')}</li>` : ''}</ul>
@@ -138,7 +139,9 @@ const pages = {
   },
 
   async purchases() {
-    return `${monthBar()}${notices()}<label class="field" style="margin-top:8px"><span hidden>${t('Search all months')}</span><input type="search" id="q" placeholder="${t('Search all months')}" aria-label="${t('Search all months')}" value="${esc(S.q || '')}" autocomplete="off"></label><div id="list">${await list()}</div>`;
+    const scans = await read('/api/scans', 'scans');
+    const waiting = scans.length ? `<h2>${t('Receipts to check')}</h2><div class="ledger">${scans.map(s => `<button class="row" data-a="scan" data-id="${s.id}"><span class="t">${esc(s.shop || t('Receipt'))}<small>${s.date ? esc(dayName(s.date)) : t('no date found')}</small></span><span class="num">${s.total === null ? '' : euro(s.total)}</span></button>`).join('')}</div>` : '';
+    return `${monthBar()}${notices()}${waiting}<label class="field" style="margin-top:8px"><span hidden>${t('Search all months')}</span><input type="search" id="q" placeholder="${t('Search all months')}" aria-label="${t('Search all months')}" value="${esc(S.q || '')}" autocomplete="off"></label><div id="list">${await list()}</div>`;
   },
 
   async add() {
@@ -161,6 +164,26 @@ const pages = {
       <p class="err" role="alert"></p>
       <div class="savebar"><button class="btn" id="save">${total ? t('Save {a}', { a: euro(total) }) : t('Save')}</button></div>
       ${d.id ? `<button type="button" class="btn warn" data-a="delpurchase">${t('Delete purchase')}</button>` : ''}</form>`;
+  },
+
+  async scan(id) {
+    if (S.rev?.id !== id) {
+      const r = await api('GET', '/api/scans/' + id);
+      S.rev = { ...r, date: r.date || '', lines: r.lines.map(l => ({ descr: l.descr, v: signed(l.cents), cat: l.cat, doubt: !!l.doubt })) };
+    }
+    const r = S.rev, img = `/api/scans/${r.id}/image`;
+    const options = cur => S.cfg.groups.map(g => `<optgroup label="${esc(g[S.lang])}">${S.cfg.categories.filter(c => c.group === g.id && (!c.archived || c.id === cur)).map(c => `<option value="${c.id}" ${c.id === cur ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</optgroup>`).join('');
+    return head(t(r.purchase ? 'Edit purchase' : 'Check receipt'), '#/purchases') + `<div class="review"><details class="paper" ${matchMedia('(min-width: 900px)').matches ? 'open' : ''}><summary class="link">${t('Show receipt')}</summary><button type="button" class="pic" data-a="zoom" aria-label="${t('Zoom in or out')}"><img src="${img}" alt="${t('Scan of the receipt')}"></button></details>
+      <form data-f="scan" novalidate>
+      ${r.doubles.length ? `<p class="note bad">${t('There is already a purchase of {a} on this date. Is this the same receipt?', { a: euro(r.total) })}</p>` : ''}
+      <div class="pair"><label class="field"><span>${t('Shop')}</span><input name="shop" list="shops" maxlength="60" autocomplete="off" value="${esc(r.shop)}"></label><label class="field"><span>${t('Date')}${r.date ? '' : ` <em class="bad">${t('not found')}</em>`}</span><input type="date" name="date" value="${r.date}"></label></div>
+      <datalist id="shops">${S.cfg.shops.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+      <div class="ledger items">${r.lines.map((l, i) => `<div class="item ${l.doubt || !l.cat ? 'doubt' : ''}"><input class="d" data-i="${i}" data-k="descr" aria-label="${t('Product')}" autocomplete="off" maxlength="120" value="${esc(l.descr)}"><input class="v" data-i="${i}" data-k="v" aria-label="${t('Amount')}" autocomplete="off" value="${esc(l.v)}">
+        <select data-i="${i}" data-a="linecat" aria-label="${t('Category')}"><option value="" ${l.cat ? 'hidden' : 'selected'}>${t('Choose a category')}</option>${options(l.cat)}</select><button type="button" class="icon" data-a="rmitem" data-i="${i}" aria-label="${t('Remove this product')}">${icon('x')}</button></div>`).join('')}</div>
+      <button type="button" class="link" data-a="additem">${icon('add')}${t('Add another product')}</button>
+      <p class="err" role="alert"></p>
+      <div class="savebar"><p id="sum" class="small">${sumText()}</p><button class="btn">${t('Save')}</button></div>
+      ${r.purchase ? `<button type="button" class="btn warn" data-a="delscanned">${t('Delete purchase')}</button>` : `<button type="button" class="btn warn" data-a="dropscan">${t('Discard receipt')}</button>`}</form></div>`;
   },
 
   async months() {
@@ -231,6 +254,16 @@ const pages = {
 const personFields = who => `<label class="field"><span>${t(who || 'Name')}</span><input name="name" maxlength="40" autocomplete="username" autocapitalize="words"></label><label class="field"><span>${t('Password')} <em>${t('At least 8 characters')}</em></span><input type="password" name="password" autocomplete="new-password"></label>`;
 const fresh = () => ({ id: null, lines: [{ v: '', cat: null, back: false, descr: '' }], on: 0, date: S.month && S.month !== today().slice(0, 7) ? S.month + '-01' : today(), shop: '', note: '' });
 
+// Amounts on a receipt can be negative.
+const signed = c => (c < 0 ? '-' : '') + plain(Math.abs(c));
+const parseSigned = v => { const x = String(v).trim(), n = parse(x.replace(/^[-−]/, '')); return n === null ? null : /^[-−]/.test(x) ? -n : n; };
+function sumText() {
+  const r = S.rev, sum = r.lines.reduce((a, l) => a + (parseSigned(l.v) || 0), 0);
+  if (r.total === null) return `<b>${t('Sum {a}', { a: euro(sum) })}</b> <span class="soft">${t('No total found on the receipt.')}</span>`;
+  return sum === r.total ? `<b>${t('Sum {a}', { a: euro(sum) })}</b> <span class="soft">${t('This is the same as the total on the receipt.')}</span>`
+    : `<b class="bad">${t('Sum {a}', { a: euro(sum) })}</b> <span class="bad">${t('The receipt says {b}. The difference is {c}.', { b: euro(r.total), c: euro(r.total - sum) })}</span>`;
+}
+
 async function list() {
   let ps = S.q ? await api('GET', '/api/purchases?q=' + encodeURIComponent(S.q)) : await read('/api/purchases?m=' + S.month, 'list.' + S.month);
   let top = '';
@@ -281,7 +314,7 @@ async function render() {
     const [name, arg] = location.hash.replace(/^#\/?/, '').split('/'), page = pages[name] ? name : 'overview';
     const html = await pages[page](arg);
     if (me !== turn) return;
-    root.innerHTML = `<main class="page">${html}</main>${nav({ opening: 'months', category: 'settings', person: 'settings', password: 'settings' }[page] || page)}`;
+    root.innerHTML = `<main class="page ${page === 'scan' ? 'wide' : ''}">${html}</main>${nav({ scan: 'purchases', opening: 'months', category: 'settings', person: 'settings', password: 'settings' }[page] || page)}`;
     if (shown !== location.hash) { scrollTo(0, 0); if (page === 'add' && !S.draft.id) $('#amt0')?.focus(); }
     shown = location.hash;
   } catch (e) {
@@ -306,9 +339,16 @@ const act = {
   discard(e) { if (!confirm(t('Discard this purchase?'))) return; S.outbox = S.outbox.filter(x => x.id !== e.dataset.id); keepOutbox(); render(); },
   edit(e) {
     const p = S.list.find(x => x.id === e.dataset.id);
+    if (p.scan) { S.rev = null; return go('#/scan/' + p.scan); }
     S.draft = { id: p.id, date: p.date, shop: p.shop, note: p.note, on: 0, lines: p.lines.map(l => ({ v: plain(Math.abs(l.cents)), back: l.cents < 0, cat: l.cat, descr: l.descr })) };
     go('#/add');
   },
+  scan(e) { S.rev = null; go('#/scan/' + e.dataset.id); },
+  zoom(e) { e.classList.toggle('big'); },
+  additem() { S.rev.lines.push({ descr: '', v: '', cat: null, doubt: false }); redraw(`.item:last-child .d`); },
+  rmitem(e) { S.rev.lines.splice(+e.dataset.i, 1); redraw(); },
+  async dropscan() { if (!confirm(t('Discard this receipt? The scan is deleted.'))) return; await api('DELETE', '/api/scans/' + S.rev.id); S.rev = null; toast(t('Deleted')); nextScan(); },
+  async delscanned() { if (!confirm(t('Delete this purchase?'))) return; await api('DELETE', '/api/purchases/' + S.rev.purchase); S.rev = null; toast(t('Deleted')); go('#/purchases'); },
   editopen(e) { S.openM = S.list.find(x => x.id === e.dataset.id).date.slice(0, 7); go('#/opening'); },
   online(e) { S.draft.on = +e.dataset.i; redraw(); },
   pick(e) { S.draft.lines[S.draft.on].cat = e.dataset.id; redraw(`[data-a=pick][data-id="${e.dataset.id}"]`); },
@@ -321,7 +361,9 @@ const act = {
   async logout() { await api('POST', '/api/logout', {}); store.clear(); S.cfg = S.session = S.draft = null; S.month = null; location.hash = ''; render(); },
   wlang() { S.lang = S.lang === 'nl' ? 'en' : 'nl'; store.set('lang', S.lang); render(); }
 };
+async function nextScan() { const n = await api('GET', '/api/scans'); go(n.length ? '#/scan/' + n[0].id : '#/overview'); }
 const change = {
+  linecat(e) { const l = S.rev.lines[+e.dataset.i]; l.cat = e.value || null; l.doubt = false; e.closest('.item').classList.toggle('doubt', !l.cat); },
   back(e) { S.draft.lines[+e.dataset.i].back = e.checked; redraw(`[data-a=back][data-i="${e.dataset.i}"]`); },
   async counttoday(e) { await api('PUT', '/api/settings', { countToday: e.checked }); await config(); toast(t('Saved')); },
   async lang(e) { await api('PUT', '/api/me', { lang: e.value }); await config(); render(); },
@@ -329,6 +371,19 @@ const change = {
   grp(e) { $('#food').hidden = e.value !== 'food'; }
 };
 const submit = {
+  async scan(f) {
+    const r = S.rev, lines = r.lines.filter(l => l.descr.trim() || l.v.trim());
+    const bad = lines.find(l => !parseSigned(l.v)), none = lines.find(l => !l.cat);
+    const focus = (l, q) => f.querySelectorAll('.item')[r.lines.indexOf(l)]?.querySelector(q)?.focus();
+    if (!lines.length || bad) { focus(bad, '.v'); throw new Error(t('Enter an amount for each product, for example 12,50.')); }
+    if (none) { focus(none, 'select'); throw new Error(t('Choose a category for each product.')); }
+    if (!f.date.value) throw { message: 'date', status: 400 };
+    const sum = lines.reduce((a, l) => a + parseSigned(l.v), 0);
+    if (r.total !== null && sum !== r.total && !confirm(t('The sum is not the same as the total on the receipt. Save anyway?'))) return;
+    await api('PUT', '/api/purchases/' + (r.purchase || r.id), { scan: r.id, date: f.date.value, shop: f.shop.value.trim(), note: r.note, lines: lines.map(l => ({ cat: l.cat, cents: parseSigned(l.v), descr: l.descr })) });
+    toast(t('Saved')); S.month = f.date.value.slice(0, 7); const edit = r.purchase; S.rev = null;
+    if (edit) go('#/purchases'); else await nextScan();
+  },
   async purchase(f) {
     const d = S.draft, lines = d.lines.filter((l, i) => i === 0 || l.v.trim() || l.cat);
     if (lines.some(l => !parse(l.v))) throw new Error(t('Enter an amount for each product, for example 12,50.'));
@@ -388,6 +443,8 @@ let typing;
 root.addEventListener('input', ev => {
   const e = ev.target;
   if (e.id === 'q') { S.q = e.value.trim(); clearTimeout(typing); typing = setTimeout(async () => { const q = S.q; try { const h = await list(); if (q === S.q && $('#list')) $('#list').innerHTML = h; } catch (x) { toast(say(x)); } }, 250); return; }
+  if (e.dataset.k && S.rev) { S.rev.lines[+e.dataset.i][e.dataset.k] = e.value; $('#sum').innerHTML = sumText(); return; }
+  if (S.rev && e.closest('[data-f=scan]') && ['shop', 'date'].includes(e.name)) { S.rev[e.name] = e.value; return; }
   if (!S.draft || !e.closest('[data-f=purchase]')) return;
   if (e.id.startsWith('amt')) {
     S.draft.lines[+e.dataset.i].v = e.value;
@@ -405,6 +462,7 @@ root.addEventListener('submit', async ev => {
 addEventListener('hashchange', () => {
   const h = location.hash;
   if (h !== '#/add' && S.draft?.id) S.draft = null;      // leaving an edit drops it; a new purchase stays ready
+  if (!h.startsWith('#/scan/')) S.rev = null;
   if (h !== '#/purchases') S.q = '';
   if (h === '#/purchases' && !S.keepCat && shown !== '#/add') S.cat = null;
   S.keepCat = false;
