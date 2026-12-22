@@ -61,25 +61,25 @@ final class Model: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegat
     // MARK: from picture to NAS
     func add(_ files: [URL], deleteAfter: Bool = false) {
         reading = true
-        say(L("Reading the receipts…", "De bonnen worden gelezen…"))
+        say(L("Reading the receipts… The first time takes about a minute.", "De bonnen worden gelezen… De eerste keer duurt dat ongeveer een minuut."))
         let queue = queue
         Task {
             let result: Result<Int, Error> = await Task.detached(priority: .userInitiated) {
-                Result {
+                do {
                     var n = 0
                     for f in files {
                         let mine = f.startAccessingSecurityScopedResource()
                         defer { if mine { f.stopAccessingSecurityScopedResource() } }
                         for image in Reader.images(at: f) {
-                            for r in try Reader.receipts(in: image) {
+                            for r in try await Reader.receipts(in: image) {
                                 try JSONEncoder().encode(r).write(to: queue.appendingPathComponent("\(UUID().uuidString.lowercased()).json"), options: .atomic)
                                 n += 1
                             }
                         }
                         if deleteAfter { try? FileManager.default.removeItem(at: f) }
                     }
-                    return n
-                }
+                    return .success(n)
+                } catch { return .failure(error) }
             }.value
             reading = false
             count()

@@ -85,17 +85,21 @@ function create(dir) {
     if (one('SELECT 1 FROM scans WHERE id=?', id)) return; // sent twice
     const img = Buffer.from(String(b.image || ''), 'base64');
     need(img.length > 100 && img[0] === 0xff && img[1] === 0xd8, 'image');
-    need(Array.isArray(b.text) && b.text.length <= 2000, 'text');
-    const items = b.text.map(i => ({ t: String(i.t ?? '').slice(0, 200), x: Number(i.x), y: Number(i.y), w: Number(i.w), h: Number(i.h) }));
-    need(items.every(i => [i.x, i.y, i.w, i.h].every(Number.isFinite)), 'text');
+    // Tally Scan 1.0.0 sends one reading (text), later versions send more (readings).
+    const readings = (Array.isArray(b.readings) && b.readings.length ? b.readings.slice(0, 10) : [{ name: 'text', items: b.text }]).map(r => {
+      need(Array.isArray(r?.items) && r.items.length <= 2000, 'text');
+      const items = r.items.map(i => ({ t: String(i.t ?? '').slice(0, 200), x: Number(i.x), y: Number(i.y), w: Number(i.w), h: Number(i.h) }));
+      need(items.every(i => [i.x, i.y, i.w, i.h].every(Number.isFinite)), 'text');
+      return { name: text(r.name, 20), items };
+    });
     fs.writeFileSync(imageOf(id), img);
-    run('INSERT INTO scans(id,created,user_id,text) VALUES(?,?,?,?)', id, new Date().toISOString(), userId, JSON.stringify(items));
+    run('INSERT INTO scans(id,created,user_id,text) VALUES(?,?,?,?)', id, new Date().toISOString(), userId, JSON.stringify(readings));
   }
   function dropScan(id) { run('DELETE FROM scans WHERE id=?', id); fs.rmSync(imageOf(id), { force: true }); }
   const seen = new Map(); // reading a receipt takes a moment, so keep the last results
   function readScan(s) {
     const k = `${s.id} ${C.today()}`;
-    if (!seen.has(k)) { if (seen.size > 100) seen.clear(); seen.set(k, R.parse(JSON.parse(s.text))); }
+    if (!seen.has(k)) { if (seen.size > 100) seen.clear(); const v = JSON.parse(s.text); seen.set(k, R.choose(v.length && !v[0].items ? [{ name: 'text', items: v }] : v)); }
     return seen.get(k);
   }
   function review(id) {
@@ -111,7 +115,7 @@ function create(dir) {
     const lines = R.suggest(p, known, c => !!one('SELECT 1 FROM categories WHERE id=? AND archived=0', c));
     const doubles = p.total === null || !p.date ? [] : q(`SELECT p.id, p.shop, p.date FROM purchases p JOIN lines l ON l.purchase_id=p.id
       WHERE p.kind='purchase' AND p.date=? GROUP BY p.id HAVING SUM(l.cents)=?`, p.date, p.total);
-    return { id, purchase: null, shop: p.shop, date: p.date, note: '', total: p.total, lines, doubles, text: p.text };
+    return { id, purchase: null, shop: p.shop, date: p.date, note: '', total: p.total, lines, doubles, readings: p.readings };
   }
   // One total per category for a month, without separate purchases.
   function saveOpening(m, amounts, userId) {

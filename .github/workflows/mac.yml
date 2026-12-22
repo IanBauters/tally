@@ -27,7 +27,6 @@ jobs:
           APP="mac/out/root/Applications/Tally Scan.app/Contents/MacOS/TallyScan"
           file "$APP"
           "$APP" --read mac/test/sample.jpg > read.json
-          "$APP" --read-old mac/test/pale.jpg
           time "$APP" --read mac/test/pale.jpg > pale.json
           node mac/test/check.js read.json pale.json
       - name: Install, open and send a receipt to a test server
