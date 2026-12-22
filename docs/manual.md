@@ -141,8 +141,8 @@ Tally Scan is an app for the Mac. It scans receipts, reads the text and sends th
 
 ### 4.2 Install Tally Scan
 
-1. Download `Tally-Scan-1.0.0.pkg` from the releases page of `IanBauters/tally` on GitHub.
-2. Open the file. macOS shows a message and stops the installation, because the app is not notarised by Apple.
+1. Sign in to GitHub. Open `IanBauters/tally`, then Actions, then Build Tally Scan for Mac. Open the newest run with a green mark on `main`.
+2. Below Artifacts, click `tally-scan`. Extract the file if the browser does not do this. Then open `Tally-Scan-1.0.0.pkg` in the folder `mac/out`. macOS shows a message and stops the installation, because the app is not notarised by Apple.
 3. Open System Settings, then Privacy & Security.
 4. Scroll down to Security, then click Open Anyway.
 5. Type the name and the password of an administrator.
