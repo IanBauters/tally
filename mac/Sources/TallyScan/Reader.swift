@@ -33,6 +33,7 @@ enum Reader {
             let straight = turned(upright, by: tilt(upright))
             var readings: [Reading] = []
             for way in ways {
+                if way == .classic, readings.contains(where: { $0.name == Way.modern.rawValue }) { continue } // the same model
                 guard let found = try? await recognise(straight, scale: straight.width < 1500 ? 1.6 : 1, way: way), !found.isEmpty else { continue }
                 readings.append(Reading(name: way.rawValue, items: found.map(\.piece)))
             }

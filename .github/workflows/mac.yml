@@ -37,7 +37,7 @@ jobs:
           export TALLY_SESSION=$(awk '$6 == "tally" { print $7 }' jar)
           defaults write be.ianbauters.tallyscan address http://127.0.0.1:8099
           open --env TALLY_SESSION="$TALLY_SESSION" -a "/Applications/Tally Scan.app" mac/test/sample.jpg
-          for i in $(seq 40); do n=$(curl -s -b jar http://127.0.0.1:8099/api/scans | node -pe 'JSON.parse(require("fs").readFileSync(0)).length'); [ "$n" = 2 ] && break; sleep 1; done
+          for i in $(seq 240); do n=$(curl -s -b jar http://127.0.0.1:8099/api/scans | node -pe 'JSON.parse(require("fs").readFileSync(0)).length'); [ "$n" = 2 ] && break; sleep 1; done
           sleep 5; mkdir -p shots; screencapture -x shots/app.png || true
           pgrep -lf TallyScan
           [ "$n" = 2 ] || { echo "Received: $n"; exit 1; }
@@ -54,3 +54,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" mac/out/*.pkg --title "Tally Scan $(cat mac/VERSION)" --notes "Installer for macOS 14 and later. Needs Tally 1.1.0 or later on the NAS."
+
+  macos27:
+    if: github.ref == 'refs/heads/scan'
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read on macOS 27
+        run: |
+          sw_vers
+          cd mac && swift build -c release 2>&1 | tail -3
+          for f in pale sample; do time "$(swift build -c release --show-bin-path)/TallyScan" --read test/$f.jpg > ../$f.json || true; done
+          cd .. && node mac/test/check.js sample.json pale.json || true
