@@ -3,6 +3,8 @@
 const assert = require('node:assert/strict');
 const R = require('../../src/receipt');
 const got = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8')).map(t => R.choose(t, '2026-12-22'));
+const pale = JSON.parse(require('fs').readFileSync(process.argv[3], 'utf8')).map(t => R.choose(t, '2026-12-22'));
+for (const p of [...got, ...pale]) for (const r of p.readings) console.log('READING', r.name, r.lines, r.sum, '/', r.total);
 for (const p of got) console.log(p.shop, p.date, p.total, p.lines.map(l => `${l.descr} ${l.cents}`), '\n', p.text);
 assert.equal(got.length, 2);
 const [a, b] = got, amounts = p => p.lines.map(l => l.cents);
@@ -21,8 +23,6 @@ console.log('height differences', Math.round(da), Math.round(db));
 assert.ok(Math.abs(da - db) < 8 && Math.abs(da) < 12 && Math.abs(db) < 12);
 
 // A long, pale receipt.
-const pale = JSON.parse(require('fs').readFileSync(process.argv[3], 'utf8')).map(t => R.choose(t, '2026-12-22'));
-for (const p of [...got, ...pale]) for (const r of p.readings) console.log('READING', r.name, r.lines, r.sum, '/', r.total);
 for (const p of pale) console.log(p.shop, p.date, p.total, p.lines.map(l => `${l.descr} ${l.cents}`), '\n', p.text);
 assert.equal(pale.length, 1);
 assert.deepEqual([pale[0].shop, pale[0].date, pale[0].total], ['Albert Heijn', '2026-12-02', 3679]);

@@ -3,7 +3,7 @@
 // Input: [{ t: text, x, y, w, h }] in pixels of the receipt image, y downwards.
 const C = require('./calc');
 
-const SHOPS = [['Jumbo', /\bjumbo\b/], ['Albert Heijn', /albert\s*heijn|\bah\.be\b/], ['Colruyt', /colruyt/], ['Bio-Planet', /bio-?\s?planet/], ['OKay', /\bokay\b/], ['Spar', /\bspar\b/],
+const SHOPS = [['Jumbo', /\bjumbo\b/], ['Albert Heijn', /albert\s*hei\s?j\s?n|\bah\.be\b/], ['Colruyt', /colruyt/], ['Bio-Planet', /bio-?\s?planet/], ['OKay', /\bokay\b/], ['Spar', /\bspar\b/],
   ['Delhaize', /delhaize/], ['Lidl', /\blidl\b/], ['ALDI', /\baldi\b/], ['Carrefour', /carrefour/], ['Intermarché', /intermarch/], ['Cru', /\bcru\b/], ['Kruidvat', /kruidvat/], ['Action', /\baction\b/],
   ['Tom&Co', /tom\s?&\s?co/], ['Maxi Zoo', /maxi\s?zoo/], ['AVEVE', /aveve/], ['Horta', /\bhorta\b/], ['Zooplus', /zooplus/], ['Hubo', /\bhubo\b/], ['Brico', /\bbrico\b/], ['Gamma', /\bgamma\b/], ['IKEA', /\bikea\b/],
   ['HEMA', /\bhema\b/], ['Decathlon', /decathlon/], ['Di', /\bdi\.be\b/], ['Medi-Market', /medi-?\s?market/], ['Dreamland', /dreamland/], ['Zeeman', /zeeman/]];
@@ -201,6 +201,11 @@ function choose(readings, today = C.today()) {
       out.lines = out.lines.map(o => (o === old ? fixed : o.of === old ? { ...o, of: fixed } : o)); break repair;
     }
     if (i < 0 && l.cents === gap) { out.lines.push({ ...l, of: undefined, doubt: true }); break repair; }
+  }
+  // More products are missing: add all products that only other readings have, if together they explain the difference.
+  if (gap && out.lines.reduce((a, l) => a + l.cents, 0) !== total) for (const p of all) {
+    const extra = p.lines.filter(l => !best.lines.some(o => same(productKey(o.descr), productKey(l.descr)) >= Math.max(4, productKey(l.descr).length * 0.6)));
+    if (extra.length && extra.reduce((a, l) => a + l.cents, 0) === gap) { out.lines.push(...extra.map(l => ({ ...l, of: undefined, doubt: true }))); break; }
   }
   const most = list => { const n = new Map(); for (const v of list) if (v) n.set(v, (n.get(v) || 0) + 1); return [...n].sort((a, b) => b[1] - a[1])[0]?.[0]; };
   out.shop = most(all.filter(p => p.known).map(p => p.shop)) || best.shop;

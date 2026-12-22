@@ -14,7 +14,7 @@ enum Reader {
 
     /// The ways to read. macOS 27 returns fragments or nothing with some of them on some Macs, and which ones differs.
     /// So every receipt is read in all ways; Tally on the NAS takes the reading that agrees with the total on the receipt.
-    enum Way: String, CaseIterable { case modern, document, second, classic, fast }
+    enum Way: String, CaseIterable { case modern, document, second, classic, fast, fastSmall, fastLarge }
 
     static func receipts(in original: CGImage, ways: [Way] = Way.allCases) async throws -> [Receipt] {
         let image = clear(original)
@@ -34,7 +34,8 @@ enum Reader {
             var readings: [Reading] = []
             for way in ways {
                 if way == .classic, readings.contains(where: { $0.name == Way.modern.rawValue }) { continue } // the same model
-                guard let found = try? await recognise(straight, scale: straight.width < 1500 ? 1.6 : 1, way: way), !found.isEmpty else { continue }
+                let size = (straight.width < 1500 ? 1.6 : 1) * (way == .fastSmall ? 0.65 : way == .fastLarge ? 1.4 : 1)
+                guard let found = try? await recognise(straight, scale: size, way: way), !found.isEmpty else { continue }
                 readings.append(Reading(name: way.rawValue, items: found.map(\.piece)))
             }
             guard let first = readings.max(by: { $0.items.count < $1.items.count }), let jpeg = jpeg(straight) else { continue }
@@ -101,6 +102,7 @@ enum Reader {
             var r = RecognizeTextRequest()
             r.recognitionLevel = .accurate
             r.usesLanguageCorrection = false // receipts have abbreviations, not sentences
+            r.minimumTextHeightFraction = 0
             r.recognitionLanguages = languages.map { Locale.Language(identifier: $0) }
             return try await r.perform(on: image).compactMap { o in o.topCandidates(1).first.map { piece($0.string, o.boundingBox.cgRect) } }
         case .document:
@@ -109,10 +111,11 @@ enum Reader {
             r.textRecognitionOptions.useLanguageCorrection = false
             r.textRecognitionOptions.recognitionLanguages = languages.map { Locale.Language(identifier: $0) }
             return try await r.perform(on: image).flatMap { d in d.document.text.lines.map { piece($0.transcript, $0.boundingBox.cgRect) } }
-        case .second, .classic, .fast:
+        case .second, .classic, .fast, .fastSmall, .fastLarge:
             let r = VNRecognizeTextRequest()
             if way == .second { r.revision = VNRecognizeTextRequestRevision2 }
-            r.recognitionLevel = way == .fast ? .fast : .accurate
+            r.recognitionLevel = way == .second || way == .classic ? .accurate : .fast
+            r.minimumTextHeight = 0 // the fast way skips small print otherwise
             r.usesLanguageCorrection = false
             let can = try r.supportedRecognitionLanguages()
             let want = languages.filter(can.contains)
