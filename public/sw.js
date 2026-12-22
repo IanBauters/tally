@@ -1,5 +1,5 @@
 // Keeps a copy of the site's own files, so the app opens without a connection. Figures are never stored here.
-const CACHE = 'tally-1.0.2';
+const CACHE = 'tally-1.0.3';
 const FILES = ['/', '/app.css', '/app.js', '/i18n.js', '/manifest.webmanifest', '/fonts/familjen.woff2', '/icons/icon.svg', '/icons/icon-192.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== CACHE).map(x => caches.delete(x)))).then(() => self.clients.claim())));

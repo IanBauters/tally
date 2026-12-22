@@ -1,5 +1,10 @@
 # Release notes
 
+## 1.0.3 (22 December 2026)
+
+- The full installation goes through Task Scheduler. It is not necessary to make a folder or to upload a file.
+- If the ready-made image is not available, the script builds Tally from the source.
+
 ## 1.0.2 (22 December 2026)
 
 - The NAS downloads Tally from GitHub. Watchtower installs new versions.

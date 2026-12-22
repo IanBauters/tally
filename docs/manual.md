@@ -1,6 +1,6 @@
 # Tally manual
 
-Version 1.0.2, 22 December 2026. This manual uses Simplified Technical English (ASD-STE100).
+Version 1.0.3, 22 December 2026. This manual uses Simplified Technical English (ASD-STE100).
 
 ## 1. General
 
@@ -25,7 +25,6 @@ Tally operates on a Synology NAS in Container Manager. You use it in the browser
 - Make sure that Tailscale is installed on the NAS.
 - Make sure that HTTPS Certificates are on in the Tailscale admin console, on the DNS page.
 - Make sure that the NAS has an internet connection.
-- Make sure that the package `tally` on GitHub is public.
 
 ### 2.2 Install Tally
 
@@ -39,9 +38,13 @@ Tally operates on a Synology NAS in Container Manager. You use it in the browser
 8. Click OK.
 9. Select the task, then click Run.
 10. Wait for approximately one minute.
-11. Open File Station, then open `install.log` in the folder `docker/tally`. The last line must be `READY`.
+11. Open `http://<address of the NAS>:8381` in the browser. If the setup page or the sign-in page shows, Tally is installed.
 
-To start with figures from a file, put `start.json` in the folder `docker/tally` before step 9. The package `tally-1.0.1.tar.gz` in this folder has the same effect. This applies only to a new installation.
+The script makes the folder `docker/tally` and writes the report `install.log` in it. The last line of the report must be `READY`.
+
+To start with your own figures, put them in the line `START` of the script. This applies only to a new installation.
+
+If the package `tally` on GitHub is not public, the script builds Tally from the source. Tally then operates correctly, but Watchtower cannot update it. To correct this, make the package public and run the task again.
 
 If the last line starts with `STOPPED`, do the step that the line gives. Then run the task again.
 
@@ -172,7 +175,7 @@ If the person can sign in, use Change password in Settings. If not:
 | Problem | Solution |
 |---|---|
 | The site does not open. | Make sure that Tailscale is on. Make sure that the container operates. |
-| `STOPPED: The download failed` | Make sure that the NAS has an internet connection. Make sure that the package on GitHub is public. Run the task again. |
+| `STOPPED: The download failed` | Make sure that the NAS has an internet connection. Run the task again. |
 | `Is port 8381 in use?` | Change `PORT` at the top of the script. Run the task again. |
 | There is no Tailscale address in `install.log`. | Set HTTPS Certificates to on in the Tailscale admin console. Run the task again. |
 | Too many attempts at sign-in. | Wait one minute. |

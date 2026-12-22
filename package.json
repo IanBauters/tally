@@ -1,6 +1,6 @@
 {
   "name": "tally",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Household budget by product type, self-hosted.",
   "main": "src/server.js",
   "scripts": {
