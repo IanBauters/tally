@@ -1,6 +1,6 @@
 # Tally manual
 
-Version 1.1.1, 22 December 2026. This manual uses Simplified Technical English (ASD-STE100).
+Version 1.1.2, 23 December 2026. This manual uses Simplified Technical English (ASD-STE100).
 
 ## 1. General
 
@@ -169,9 +169,10 @@ If there is no connection to the NAS, the receipts wait on the Mac. The app send
 
 1. Compare the shop and the date with the scan.
 2. Examine the lines with an orange mark. Tally is not sure about these lines.
-3. Select the correct category for each line.
-4. Make sure that the sum is the same as the total on the receipt.
-5. Click Save. If there are more receipts, the next receipt shows.
+3. If the amount of a product is empty, Tally could not read the price. Type the amount from the scan.
+4. Select the correct category for each line.
+5. Make sure that the sum is the same as the total on the receipt.
+6. Click Save. If there are more receipts, the next receipt shows.
 
 A discount has a negative amount. It gets the category of its product.
 

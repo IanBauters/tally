@@ -169,7 +169,7 @@ const pages = {
   async scan(id) {
     if (S.rev?.id !== id) {
       const r = await api('GET', '/api/scans/' + id);
-      S.rev = { ...r, date: r.date || '', lines: r.lines.map(l => ({ descr: l.descr, v: signed(l.cents), cat: l.cat, doubt: !!l.doubt })) };
+      S.rev = { ...r, date: r.date || '', lines: r.lines.map(l => ({ descr: l.descr, v: l.cents ? signed(l.cents) : '', cat: l.cat, doubt: !!l.doubt })) };
     }
     const r = S.rev, img = `/api/scans/${r.id}/image`;
     const options = cur => S.cfg.groups.map(g => `<optgroup label="${esc(g[S.lang])}">${S.cfg.categories.filter(c => c.group === g.id && (!c.archived || c.id === cur)).map(c => `<option value="${c.id}" ${c.id === cur ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</optgroup>`).join('');

@@ -1,5 +1,11 @@
 # Release notes
 
+## 1.1.2 (23 December 2026)
+
+- The price is correct when the recognition does not read the letter after it correctly.
+- A product without a readable price stays in the list with an empty amount.
+- Tally combines the different readings of a receipt better.
+
 ## 1.1.1 (22 December 2026)
 
 - Tally Scan 1.0.1 reads each receipt in different ways. macOS 27 has a fault in its text recognition that gave incorrect results.

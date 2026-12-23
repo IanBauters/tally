@@ -82,12 +82,14 @@ function rows(items) {
 }
 
 /* ---------- amounts and dates ---------- */
-const AMOUNT = /(^|\s)([€]?\s?-?\s?[€]?\s?[\dOoQlI]{1,4}\s?[.,]\s?[\dOoQlI]{2}\s?-?)\s*(?:€|EUR)?\s*([A-Z*]{1,2})?\s*[.:'|_]*$/;
+// After the price a shop can print a letter, such as the B of a discount. The recognition can return that letter as something else
+// (ß, a Russian В, an 8 or a 6, with or without a space), and the price must survive that.
+const AMOUNT = /(^|\s)([€]?\s?-?\s?[€]?\s?[\dOoQlI]{1,4}\s?[.,]\s?[\dOoQlI]{2}\s?-?)\s*(?:€|EUR)?(?:\s*(?!(?:kg|gr?|st|ml|cl|l)\b)([\p{L}*]{1,2})|\s+(\d)|([86]))?\s*[.:'|_]*$/u;
 function amount(s) {
   const m = s.match(AMOUNT);
   if (!m || !/\d/.test(m[2])) return null;
   const d = m[2].replace(/[OoQ]/g, '0').replace(/[lI]/g, '1').replace(/[^\d]/g, '');
-  return { cents: Number(d) * (m[2].includes('-') ? -1 : 1), flag: m[3] || '', rest: s.slice(0, m.index).trim() };
+  return { cents: Number(d) * (m[2].includes('-') ? -1 : 1), flag: m[3] || m[4] || m[5] || '', rest: s.slice(0, m.index).trim() };
 }
 function findDate(lines, today) {
   const found = [];
@@ -124,7 +126,7 @@ function parse(items, today = C.today()) {
 
   const head = text.findIndex(l => /omschrijving|artikel.*(prijs|bedrag)|bedrag\s*(in)?\s*(€|eur|e\b)/i.test(l));
   const counted = head >= 0 && /aantal/i.test(text[head]);
-  let total = null, name = null, products = [], offs = [], missing = [];
+  let total = null, name = null, products = [], offs = [];
   for (const l of text.slice(head + 1)) {
     const a = amount(l);
     if (SUB.test(l)) { name = null; continue; }
@@ -132,14 +134,14 @@ function parse(items, today = C.today()) {
     if (PAID.test(l)) { if (products.length) break; continue; }
     if (SKIP.test(l)) continue;
     if (!a) {
-      if (/[a-z]{3}/i.test(l) && (head >= 0 || products.length)) { name = { descr: l.replace(/^[\W\d]+(?=[a-z])/i, '').trim(), at: products.length }; missing.push(name); }
+      if (/[a-z]{3}/i.test(l) && (head >= 0 || products.length)) { name = { descr: l.replace(/^\W*\d+([.,]\s?\d+)?\s*(kg|gr?|st|x)?\s+/i, '').replace(/^[^\p{L}\d]+/u, '').replace(/(\s+[^\p{L}\s]+)+(\s+\p{L})?$/u, '').replace(/\s{2,}/g, ' ').trim().slice(0, 120), cents: null, flag: '' }; products.push(name); }
       continue;
     }
     let rest = a.rest.replace(/^[^\w-]+/, ''), descr = rest, qty = null;
     const times = rest.match(/^(\d{1,3}([.,]\d{1,3})?)\s*(kg|g|st|l)?\s*[xX*×%]\s*[€]?\s*\d{1,4}\s*[.,]*\s*\d{2}\b/);
     if (times || !/[a-z]{2}/i.test(rest)) { // "2 X 9,99  19,98" below the product name
       if (!name) continue;
-      descr = name.descr; missing = missing.filter(m => m !== name);
+      descr = name.descr; products = products.filter(p => p !== name);
     } else {
       if (counted) { const q = rest.match(/^\W*[\dltIi]{1,3}([.,]\s?\d{1,3}\s?kg)?[.,]?\s+(?=\S)/); if (q) { qty = q[0].trim(); descr = rest.slice(q[0].length); } }
       descr = descr.replace(/\s+[€]?\d{1,4}[.,]\d{2,3}$/, '').trim();
@@ -148,6 +150,8 @@ function parse(items, today = C.today()) {
     descr = descr.replace(/\s{2,}/g, ' ').slice(0, 120);
     if (!a.cents) continue;
     const p = { descr, cents: a.cents, flag: a.flag };
+    // "2  COLA  1,79" without a second price: this can be the price of one piece.
+    if (counted && /^\d+$/.test(qty || '') && +qty > 1 && !/\d[.,]\d\d/.test(rest)) p.pieces = +qty;
     if (a.cents < 0 || (OFF.test(descr) && total === null && products.length && /^\W*(bonus|korting)\b/i.test(descr))) { offs.push({ ...p, cents: -Math.abs(a.cents), after: products.length - 1 }); continue; }
     products.push(p);
   }
@@ -173,12 +177,13 @@ function parse(items, today = C.today()) {
   });
   for (const o of offs) if (!target.get(o)) lines.push({ descr: o.descr, cents: o.cents, cat: null, doubt: true });
 
-  // One product without a readable price: it must be the difference with the total.
-  const sum = lines.reduce((s, l) => s + l.cents, 0), gap = total === null ? 0 : total - sum;
-  if (gap > 0 && missing.length === 1) lines.splice(lines.findIndex(l => products.indexOf(l) >= missing[0].at) >>> 0, 0, { descr: missing[0].descr.slice(0, 120), cents: gap, ...guess(missing[0].descr), doubt: true });
-  return { shop, known: !!hit, date: findDate(text, today), total, text, lines };
+  // "full" also has the products without a readable price. If there is only one, its price must be the difference with the total.
+  const holes = lines.filter(l => l.cents === null), gap = total === null ? 0 : total - lines.reduce((s, l) => s + l.cents, 0);
+  if (gap > 0 && holes.length === 1) Object.assign(holes[0], { cents: gap, doubt: true });
+  return { shop, known: !!hit, date: findDate(text, today), total, text, lines: lines.filter(l => l.cents !== null), full: lines };
 }
 
+const bits = n => { let c = 0; for (; n; n &= n - 1) c++; return c; };
 // Combines several readings of the same receipt: [{ name, items }].
 function choose(readings, today = C.today()) {
   const all = readings.map(r => ({ name: r.name, ...parse(r.items, today) }));
@@ -191,21 +196,31 @@ function choose(readings, today = C.today()) {
   const total = [...votes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
   const best = [...all].sort((a, b) => (sum(b) === total) - (sum(a) === total) || b.lines.length - a.lines.length || doubt(a) - doubt(b))[0];
   if (!best) return { shop: '', date: null, total: null, text: [], lines: [], readings: [] };
+  const alike = (a, b) => { const x = productKey(a.descr), y = productKey(b.descr); return x === y || same(x, y) >= Math.max(4, Math.min(x.length, y.length) * 0.6); };
   const out = { ...best, total, lines: [...best.lines] };
-  // One price or one product wrong: take it from another reading if that explains the difference exactly.
   const gap = total === null ? 0 : total - sum(best);
-  if (gap) repair: for (const p of all) if (p !== best) for (const l of p.lines) {
-    const k = productKey(l.descr), i = out.lines.findIndex(o => productKey(o.descr) === k || same(productKey(o.descr), k) >= Math.max(4, k.length * 0.6));
-    if (i >= 0 && l.cents - out.lines[i].cents === gap) {
-      const old = out.lines[i], fixed = { ...old, cents: l.cents, doubt: true };
-      out.lines = out.lines.map(o => (o === old ? fixed : o.of === old ? { ...o, of: fixed } : o)); break repair;
+  if (gap) {
+    // Prices that the best reading does not have, but another reading does: first for its own products without a price, then other products.
+    const found = [], used = new Set();
+    const elsewhere = l => { for (const p of all) if (p !== best) for (const o of p.lines) if (!used.has(o) && alike(o, l)) return o; };
+    for (const l of best.full) if (l.cents === null) { const o = elsewhere(l); if (o) { used.add(o); found.push({ hole: l, cents: o.cents }); } }
+    for (const p of all) if (p !== best) for (const l of p.lines) if (!best.full.some(o => alike(o, l)) && !found.some(f => alike(f.extra || f.hole || f.fix, l))) found.push({ extra: l, cents: l.cents });
+    for (const l of best.lines) if (l.pieces) found.push({ fix: l, cents: l.cents * (l.pieces - 1) });
+    const change = []; // one price that another reading has differently
+    for (const p of all) if (p !== best) for (const l of p.lines) { const i = best.lines.find(o => alike(o, l)); if (i && l.cents - i.cents === gap) change.push([i, l.cents]); }
+    // Which of these prices together explain the difference exactly?
+    const some = found.slice(0, 14); let pick = null;
+    for (let m = 1; m < 1 << some.length && !change.length; m++) if (some.reduce((a, f, i) => a + (m >> i & 1 ? f.cents : 0), 0) === gap && (!pick || bits(m) > bits(pick))) pick = m;
+    const take = pick ? some.filter((f, i) => pick >> i & 1) : [];
+    if (change.length) {
+      const [old, cents] = change[0], fixed = { ...old, cents, doubt: true };
+      out.lines = out.lines.map(o => (o === old ? fixed : o.of === old ? { ...o, of: fixed } : o));
+    } else {
+      // Nothing explains it: show the products without a price too, so that they can be filled in.
+      const price = l => take.find(f => f.hole === l)?.cents ?? (pick ? null : found.find(f => f.hole === l)?.cents ?? 0);
+      out.lines = best.full.map(l => { const m = take.find(f => f.fix === l); if (m) return Object.assign(l, { cents: l.cents + m.cents, doubt: true }); if (l.cents !== null) return l; const c = price(l); return c === null ? null : Object.assign(l, { cents: c, doubt: true }); }).filter(Boolean);
+      out.lines.push(...take.filter(f => f.extra).map(f => ({ ...f.extra, of: undefined, doubt: true })));
     }
-    if (i < 0 && l.cents === gap) { out.lines.push({ ...l, of: undefined, doubt: true }); break repair; }
-  }
-  // More products are missing: add all products that only other readings have, if together they explain the difference.
-  if (gap && out.lines.reduce((a, l) => a + l.cents, 0) !== total) for (const p of all) {
-    const extra = p.lines.filter(l => !best.lines.some(o => same(productKey(o.descr), productKey(l.descr)) >= Math.max(4, productKey(l.descr).length * 0.6)));
-    if (extra.length && extra.reduce((a, l) => a + l.cents, 0) === gap) { out.lines.push(...extra.map(l => ({ ...l, of: undefined, doubt: true }))); break; }
   }
   const most = list => { const n = new Map(); for (const v of list) if (v) n.set(v, (n.get(v) || 0) + 1); return [...n].sort((a, b) => b[1] - a[1])[0]?.[0]; };
   out.shop = most(all.filter(p => p.known).map(p => p.shop)) || best.shop;
@@ -224,6 +239,6 @@ function suggest(parsed, remembered, exists) {
     if (!r.cat || !exists(r.cat)) r = { cat: null, doubt: true };
     done.set(l, r); return r;
   };
-  return parsed.lines.map(l => ({ descr: l.descr, cents: l.cents, ...cat(l) }));
+  return parsed.lines.map(l => ({ descr: l.descr, cents: l.cents, ...cat(l), ...(l.cents ? {} : { doubt: true }) }));
 }
 module.exports = { parse, choose, suggest, rows, guess, productKey };

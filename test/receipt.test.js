@@ -47,6 +47,21 @@ test('several readings: the one that adds up wins, and gaps are filled from the 
   assert.deepEqual([b.date, b.total, b.lines.reduce((s, l) => s + l.cents, 0)], ['2026-12-01', 1520, 1520]);
   assert.equal(R.choose([{ name: 'a', items: broken }], NOW).lines.length, 0);
 });
+test('the letter after a price can be read as something else', () => {
+  for (const x of ['2,00 8', '2,008', '2,00 ß', '2,00 В', '2,00B', '2,00 6', '2,00 B|']) {
+    const p = R.parse(B.map(i => (i.t === '2,00 B' ? { ...i, t: x } : i)), NOW);
+    assert.deepEqual([x, ...list(p)[0]], [x, 'LANGE VINGERS', 200, null]);
+    assert.equal(p.lines.reduce((s, l) => s + l.cents, 0), 925);
+  }
+});
+test('products without a readable price: from another reading, or shown to fill in', () => {
+  const lose = (items, ...prices) => items.map(i => (prices.includes(i.t) ? { ...i, t: '#%~' } : i));
+  const one = lose(B, '2,00 B', '5,00', '0,75'), two = lose(B, '3,00 B', '-1,00', '-0,50');
+  const a = R.choose([{ name: 'a', items: one }, { name: 'b', items: two }], NOW);
+  assert.equal(a.lines.reduce((s, l) => s + l.cents, 0), 925);
+  const b = R.choose([{ name: 'a', items: one }], NOW), l = R.suggest(b, () => null, () => true);
+  assert.deepEqual(l.filter(x => !x.cents).map(x => [x.descr, x.doubt]), [['LANGE VINGERS', true], ['APPELS LOS', true], ['KATTENVOER', true]]);
+});
 test('strange input does not stop the reader', () => {
   for (const x of [[], [{ t: '', x: 0, y: 0, w: 1, h: 1 }], [{ t: '1,00', x: 0, y: 0, w: 9, h: 9 }], page([two('TOTAAL', '5,00')])]) assert.ok(Array.isArray(R.parse(x, NOW).lines));
 });
